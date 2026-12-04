@@ -1,0 +1,12 @@
+{
+  "addons": {
+    "clarity-hms-bridge@claritymdt.local": {
+      "updates": [
+        {
+          "version": "0.1.6",
+          "update_link": "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/downloads/clarity-hms-bridge.xpi"
+        }
+      ]
+    }
+  }
+}

@@ -109,7 +109,7 @@
       pacsBtn.textContent = "PACS";
       pacsBtn.title = "Open studies in Medsynapse PACS";
       pacsBtn.style.cssText =
-        "background:#1e40af;color:#ffffff;border:none;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:6px;vertical-align:middle;";
+        "background:#b45309;color:#ffffff;border:none;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:6px;vertical-align:middle;";
 
       pacsBtn.addEventListener("click", async () => {
         await extApi.runtime.sendMessage({
@@ -366,6 +366,24 @@
         );
       }
 
+      if (buttonToggles.hmsPacs) {
+        const pacsBtn = document.createElement("button");
+        pacsBtn.type = "button";
+        pacsBtn.textContent = "PACS";
+        pacsBtn.title = "Open studies in Medsynapse PACS";
+        pacsBtn.style.cssText =
+          "background:#b45309;color:#ffffff;border:none;border-radius:3px;padding:1px 6px;cursor:pointer;font-size:10px;font-weight:600;line-height:1.4;";
+        pacsBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          extApi.runtime.sendMessage({
+            type: "OPEN_PACS_BY_MRN",
+            mrn,
+          });
+        });
+        btnWrap.appendChild(pacsBtn);
+      }
+
       if (buttonToggles.hmsEstkr) {
         const stkrBtn = document.createElement("button");
         stkrBtn.type = "button";
@@ -500,6 +518,22 @@
       });
       bar.appendChild(btn);
     }
+
+    const emrSearchBtn = document.createElement("button");
+    emrSearchBtn.type = "button";
+    emrSearchBtn.textContent = "EMR Search";
+    emrSearchBtn.title = "Open EMR Search in new tab";
+    emrSearchBtn.style.cssText =
+      "background:#1e40af;color:#ffffff;border:none;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:4px;";
+    emrSearchBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.open(
+        "http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list",
+        "_blank"
+      );
+    });
+    bar.appendChild(emrSearchBtn);
 
     target.appendChild(bar);
   }

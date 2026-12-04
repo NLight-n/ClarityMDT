@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClarityMDT - InstaHMS Bridge",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Bridges basic patient demographics (MRN, Name, Age, Gender) from InstaHMS into ClarityMDT/IRLog and opens Medsynapse PACS studies.",
   "permissions": [
     "storage",
@@ -13,7 +13,8 @@
     "http://192.168.10.222/*",
     "http://127.0.0.1:9876/*",
     "https://192.168.11.143/*",
-    "http://localhost:3000/*"
+    "http://localhost:3000/*",
+    "https://raw.githubusercontent.com/*"
   ],
   "icons": {
     "48": "icons/icon.svg",
@@ -87,6 +88,7 @@
     "gecko": {
       "id": "clarity-hms-bridge@claritymdt.local",
       "strict_min_version": "128.0",
+      "update_url": "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/downloads/updates.json",
       "data_collection_permissions": {
         "required": [
           "none"

@@ -67,6 +67,10 @@
 
     saveCredsBtn: document.getElementById("saveCredsBtn"),
     saveStatus: document.getElementById("saveStatus"),
+    extVersionText: document.getElementById("extVersionText"),
+    checkUpdateBtn: document.getElementById("checkUpdateBtn"),
+    installUpdateBtn: document.getElementById("installUpdateBtn"),
+    updateStatus: document.getElementById("updateStatus"),
   };
 
   const credInputs = [
@@ -349,6 +353,90 @@
     setTimeout(() => setStatus(els.saveStatus, "", false), 2000);
   });
 
+  let pendingUpdateVersion = "";
+
+  function renderUpdateInfo(info) {
+    const manifest = extApi.runtime.getManifest();
+    const currentVersion = (info && info.currentVersion) || manifest.version || "-";
+    els.extVersionText.textContent = `Installed version: v${currentVersion}`;
+
+    if (info && info.available && info.latestVersion) {
+      pendingUpdateVersion = info.latestVersion;
+      els.installUpdateBtn.textContent = `Install Update (v${info.latestVersion})`;
+      els.installUpdateBtn.classList.remove("hidden");
+      setStatus(
+        els.updateStatus,
+        `Update available: v${info.latestVersion} (current: v${currentVersion}).`,
+        false
+      );
+    } else {
+      pendingUpdateVersion = "";
+      els.installUpdateBtn.classList.add("hidden");
+    }
+  }
+
+  async function loadCachedUpdateInfo() {
+    renderUpdateInfo(null);
+    try {
+      const stored = await extApi.storage.local.get("extensionUpdateInfo");
+      if (stored && stored.extensionUpdateInfo) {
+        renderUpdateInfo(stored.extensionUpdateInfo);
+      }
+    } catch (_err) {
+      // Ignore
+    }
+  }
+
+  els.checkUpdateBtn.addEventListener("click", async () => {
+    els.checkUpdateBtn.disabled = true;
+    setStatus(els.updateStatus, "Checking GitHub for updates...", false);
+    try {
+      const res = await extApi.runtime.sendMessage({ type: "CHECK_EXTENSION_UPDATE" });
+      if (!res || !res.ok) {
+        setStatus(
+          els.updateStatus,
+          `Update check failed (${(res && res.error) || "network error"}).`,
+          true
+        );
+      } else {
+        renderUpdateInfo(res);
+        if (!res.available) {
+          setStatus(
+            els.updateStatus,
+            `You are on the latest version (v${res.currentVersion}).`,
+            false
+          );
+        }
+      }
+    } catch (_err) {
+      setStatus(els.updateStatus, "Update check failed.", true);
+    } finally {
+      els.checkUpdateBtn.disabled = false;
+    }
+  });
+
+  els.installUpdateBtn.addEventListener("click", async () => {
+    const verLabel = pendingUpdateVersion ? `v${pendingUpdateVersion}` : "the latest version";
+    if (!window.confirm(`Download and install ClarityMDT - InstaHMS Bridge ${verLabel}?`)) {
+      return;
+    }
+    const res = await extApi.runtime.sendMessage({ type: "INSTALL_EXTENSION_UPDATE" });
+    if (!res || !res.ok) {
+      setStatus(
+        els.updateStatus,
+        `Could not open installer (${(res && res.error) || "error"}).`,
+        true
+      );
+    } else {
+      setStatus(
+        els.updateStatus,
+        "Installer opened in a new tab. Confirm installation in Firefox.",
+        false
+      );
+    }
+  });
+
   refreshPermissions();
   refreshVaultUI();
+  loadCachedUpdateInfo();
 })();

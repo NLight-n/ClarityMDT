@@ -25,7 +25,7 @@ export function BrowserExtensionSettings() {
         <CardContent className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild>
-              <a href={GITHUB_XPI_URL}>
+              <a href="/api/extensions/firefox">
                 <ExternalLink className="mr-2 h-4 w-4" />
                 Install Firefox Extension
               </a>

@@ -7,6 +7,18 @@ const INSTAHMS_EMR_URL =
 
 const BASE_ORIGIN = "https://192.168.11.143";
 const PACS_LOGIN_URL = "http://192.168.10.222/PACSLogin";
+const REMOTE_MANIFEST_URL =
+  "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/manifest.json";
+const CLARITY_FIREFOX_INSTALL_URL = `${BASE_ORIGIN}/api/extensions/firefox`;
+const IRLOG_FIREFOX_INSTALL_URL = `${BASE_ORIGIN}/irlog/api/extensions/firefox`;
+const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+
+async function getFirefoxInstallUrl() {
+  const prefs = await getTargetPrefs();
+  if (prefs.enableClarity) return CLARITY_FIREFOX_INSTALL_URL;
+  if (prefs.enableIrlog) return IRLOG_FIREFOX_INSTALL_URL;
+  return CLARITY_FIREFOX_INSTALL_URL;
+}
 const TARGET_URLS = {
   clarity: `${BASE_ORIGIN}/cases/new?fromHms=1`,
   irlog: `${BASE_ORIGIN}/irlog/worklist/?fromHms=1`,
@@ -555,5 +567,99 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true; // Keep message channel open for async sendResponse
   }
 
+  if (message.type === "CHECK_EXTENSION_UPDATE") {
+    checkForExtensionUpdate(true).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "INSTALL_EXTENSION_UPDATE") {
+    (async () => {
+      try {
+        const installUrl = await getFirefoxInstallUrl();
+        await extApi.tabs.create({ url: installUrl });
+        if (extApi.action && extApi.action.setBadgeText) {
+          await extApi.action.setBadgeText({ text: "" });
+        }
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: err ? String(err.message || err) : "Failed to open installer",
+        });
+      }
+    })();
+    return true;
+  }
+
   return false;
 });
+
+function compareVersions(a, b) {
+  const pa = String(a || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+async function checkForExtensionUpdate(force) {
+  const currentVersion = extApi.runtime.getManifest().version || "0.0.0";
+  const installUrl = await getFirefoxInstallUrl();
+  try {
+    if (!force) {
+      const stored = await extApi.storage.local.get("extensionUpdateInfo");
+      const info = stored && stored.extensionUpdateInfo;
+      if (info && Date.now() - (info.checkedAt || 0) < UPDATE_CHECK_INTERVAL_MS) {
+        return { ok: true, ...info, installUrl };
+      }
+    }
+
+    const res = await fetch(`${REMOTE_MANIFEST_URL}?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP_${res.status}`, currentVersion };
+    }
+    const remote = await res.json();
+    const latestVersion = String((remote && remote.version) || "").trim();
+    const available =
+      Boolean(latestVersion) && compareVersions(latestVersion, currentVersion) > 0;
+
+    const info = {
+      available,
+      currentVersion,
+      latestVersion: latestVersion || currentVersion,
+      checkedAt: Date.now(),
+    };
+    await extApi.storage.local.set({ extensionUpdateInfo: info });
+
+    if (extApi.action && extApi.action.setBadgeText) {
+      if (available) {
+        await extApi.action.setBadgeBackgroundColor({ color: "#0284c7" });
+        await extApi.action.setBadgeText({ text: "UPD" });
+      } else {
+        await extApi.action.setBadgeText({ text: "" });
+      }
+    }
+
+    return { ok: true, ...info, installUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err ? String(err.message || err) : "NETWORK_ERROR",
+      currentVersion,
+    };
+  }
+}
+
+if (extApi.runtime && extApi.runtime.onStartup) {
+  extApi.runtime.onStartup.addListener(() => {
+    checkForExtensionUpdate(false);
+  });
+}
+checkForExtensionUpdate(false);
