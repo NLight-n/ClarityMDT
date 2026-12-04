@@ -54,6 +54,14 @@
     unlockBtn: document.getElementById("unlockBtn"),
     resetVaultBtn: document.getElementById("resetVaultBtn"),
     pinStatus: document.getElementById("pinStatus"),
+    exportBackupBtn: document.getElementById("exportBackupBtn"),
+    importBackupBtn: document.getElementById("importBackupBtn"),
+    importBackupFile: document.getElementById("importBackupFile"),
+
+    claritySavedBadge: document.getElementById("claritySavedBadge"),
+    irlogSavedBadge: document.getElementById("irlogSavedBadge"),
+    hmsSavedBadge: document.getElementById("hmsSavedBadge"),
+    pacsSavedBadge: document.getElementById("pacsSavedBadge"),
 
     clarityUser: document.getElementById("clarityUser"),
     clarityPass: document.getElementById("clarityPass"),
@@ -97,6 +105,24 @@
       input.disabled = !enabled;
     }
     els.saveCredsBtn.disabled = !enabled;
+  }
+
+  function computeSavedCredFlags(creds) {
+    const c = creds || {};
+    return {
+      clarity: Boolean(c.clarity && c.clarity.username && c.clarity.password),
+      irlog: Boolean(c.irlog && c.irlog.username && c.irlog.password),
+      instahms: Boolean(c.instahms && c.instahms.username && c.instahms.password),
+      pacs: Boolean(c.pacs && c.pacs.username && c.pacs.password),
+    };
+  }
+
+  function renderSavedBadges(flags) {
+    const f = flags || {};
+    els.claritySavedBadge.classList.toggle("hidden", !f.clarity);
+    els.irlogSavedBadge.classList.toggle("hidden", !f.irlog);
+    els.hmsSavedBadge.classList.toggle("hidden", !f.instahms);
+    els.pacsSavedBadge.classList.toggle("hidden", !f.pacs);
   }
 
   function populateCreds(creds) {
@@ -159,13 +185,52 @@
     await refreshPermissions();
   }
 
+  async function mirrorToSync(data) {
+    try {
+      if (extApi.storage && extApi.storage.sync) {
+        await extApi.storage.sync.set(data);
+      }
+    } catch (_err) {
+      // Ignore if sync is unavailable or disabled
+    }
+  }
+
+  async function removeFromSync(keys) {
+    try {
+      if (extApi.storage && extApi.storage.sync) {
+        await extApi.storage.sync.remove(keys);
+      }
+    } catch (_err) {
+      // Ignore
+    }
+  }
+
   async function refreshVaultUI() {
-    const localData = await extApi.storage.local.get({
+    let localData = await extApi.storage.local.get({
       enableClarity: true,
       enableIrlog: false,
       buttonToggles: DEFAULT_BUTTON_TOGGLES,
       encryptedVault: null,
+      savedCredFlags: null,
     });
+
+    if (!localData.encryptedVault && extApi.storage && extApi.storage.sync) {
+      try {
+        const syncData = await extApi.storage.sync.get([
+          "encryptedVault",
+          "savedCredFlags",
+          "enableClarity",
+          "enableIrlog",
+          "buttonToggles",
+        ]);
+        if (syncData && syncData.encryptedVault) {
+          await extApi.storage.local.set(syncData);
+          localData = { ...localData, ...syncData };
+        }
+      } catch (_err) {
+        // Ignore
+      }
+    }
 
     const bt = { ...DEFAULT_BUTTON_TOGGLES, ...(localData.buttonToggles || {}) };
     els.enableClarity.checked = Boolean(localData.enableClarity);
@@ -182,9 +247,18 @@
     els.btnPacsReport.checked = Boolean(bt.pacsReport);
 
     const hasVault = Boolean(localData.encryptedVault);
+    els.exportBackupBtn.classList.toggle("hidden", !hasVault);
     const sessionState = await extApi.runtime.sendMessage({
       type: "GET_VAULT_STATUS",
     });
+
+    if (sessionState && sessionState.unlocked && sessionState.creds) {
+      renderSavedBadges(computeSavedCredFlags(sessionState.creds));
+    } else if (hasVault && localData.savedCredFlags) {
+      renderSavedBadges(localData.savedCredFlags);
+    } else {
+      renderSavedBadges(null);
+    }
 
     if (!hasVault && !activePin) {
       els.vaultStateText.textContent =
@@ -292,6 +366,7 @@
     const emptyCreds = collectCreds();
     const encryptedVault = await vaultLib.encryptVault(activePin, emptyCreds);
     await extApi.storage.local.set({ encryptedVault });
+    await mirrorToSync({ encryptedVault });
     await extApi.runtime.sendMessage({
       type: "SET_UNLOCKED_CREDS",
       creds: emptyCreds,
@@ -310,6 +385,9 @@
       const creds = await vaultLib.decryptVault(pin, encryptedVault);
       activePin = pin;
       els.unlockPin.value = "";
+      await extApi.storage.local.set({
+        savedCredFlags: computeSavedCredFlags(creds),
+      });
       await extApi.runtime.sendMessage({
         type: "SET_UNLOCKED_CREDS",
         creds,
@@ -331,7 +409,8 @@
   els.resetVaultBtn.addEventListener("click", async () => {
     if (!window.confirm("Reset and erase all saved credentials and PIN?")) return;
     activePin = null;
-    await extApi.storage.local.remove("encryptedVault");
+    await extApi.storage.local.remove(["encryptedVault", "savedCredFlags"]);
+    await removeFromSync(["encryptedVault", "savedCredFlags"]);
     await extApi.runtime.sendMessage({ type: "LOCK_VAULT" });
     setStatus(els.pinStatus, "Saved credentials cleared. You can set a new PIN.", false);
     await refreshVaultUI();
@@ -343,14 +422,90 @@
       return;
     }
     const creds = collectCreds();
+    const savedCredFlags = computeSavedCredFlags(creds);
     const encryptedVault = await vaultLib.encryptVault(activePin, creds);
-    await extApi.storage.local.set({ encryptedVault });
+    await extApi.storage.local.set({ encryptedVault, savedCredFlags });
+    await mirrorToSync({ encryptedVault, savedCredFlags });
     await extApi.runtime.sendMessage({
       type: "SET_UNLOCKED_CREDS",
       creds,
     });
+    renderSavedBadges(savedCredFlags);
     setStatus(els.saveStatus, "Credentials encrypted & saved.", false);
     setTimeout(() => setStatus(els.saveStatus, "", false), 2000);
+  });
+
+  els.exportBackupBtn.addEventListener("click", async () => {
+    const data = await extApi.storage.local.get([
+      "encryptedVault",
+      "savedCredFlags",
+      "enableClarity",
+      "enableIrlog",
+      "buttonToggles",
+    ]);
+    if (!data.encryptedVault) {
+      setStatus(els.pinStatus, "No saved credentials to export.", true);
+      return;
+    }
+    const payload = {
+      format: "clarity-hms-bridge-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      ...data,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "clarity-hms-bridge-backup.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus(els.pinStatus, "Encrypted backup exported.", false);
+  });
+
+  els.importBackupBtn.addEventListener("click", () => {
+    els.importBackupFile.value = "";
+    els.importBackupFile.click();
+  });
+
+  els.importBackupFile.addEventListener("change", async () => {
+    const file = els.importBackupFile.files && els.importBackupFile.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !parsed.encryptedVault) {
+        setStatus(els.pinStatus, "Invalid backup file (missing vault).", true);
+        return;
+      }
+      const toSave = {
+        encryptedVault: parsed.encryptedVault,
+      };
+      if (parsed.savedCredFlags) toSave.savedCredFlags = parsed.savedCredFlags;
+      if (typeof parsed.enableClarity === "boolean") {
+        toSave.enableClarity = parsed.enableClarity;
+      }
+      if (typeof parsed.enableIrlog === "boolean") {
+        toSave.enableIrlog = parsed.enableIrlog;
+      }
+      if (parsed.buttonToggles && typeof parsed.buttonToggles === "object") {
+        toSave.buttonToggles = parsed.buttonToggles;
+      }
+      await extApi.storage.local.set(toSave);
+      await mirrorToSync(toSave);
+      activePin = null;
+      await extApi.runtime.sendMessage({ type: "LOCK_VAULT" });
+      await extApi.runtime.sendMessage({ type: "REFRESH_POPUP_PREFS" });
+      await refreshVaultUI();
+      setStatus(
+        els.pinStatus,
+        "Backup imported. Enter your PIN to unlock.",
+        false
+      );
+    } catch (_err) {
+      setStatus(els.pinStatus, "Could not read backup file.", true);
+    }
   });
 
   let pendingUpdateVersion = "";

@@ -216,17 +216,39 @@ async function pushFromTab(tabId, target) {
   return true;
 }
 
+async function restoreVaultFromSyncIfMissing() {
+  try {
+    if (!extApi.storage || !extApi.storage.sync || !extApi.storage.local) return;
+    const localData = await extApi.storage.local.get("encryptedVault");
+    if (localData && localData.encryptedVault) return;
+
+    const syncData = await extApi.storage.sync.get([
+      "encryptedVault",
+      "savedCredFlags",
+      "enableClarity",
+      "enableIrlog",
+      "buttonToggles",
+    ]);
+    if (syncData && syncData.encryptedVault) {
+      await extApi.storage.local.set(syncData);
+      await syncActionPopup();
+    }
+  } catch (_err) {
+    // Ignore sync errors (e.g. quota or disabled)
+  }
+}
+
 if (extApi.runtime.onInstalled) {
   extApi.runtime.onInstalled.addListener(() => {
-    syncActionPopup();
+    restoreVaultFromSyncIfMissing().then(() => syncActionPopup());
   });
 }
 if (extApi.runtime.onStartup) {
   extApi.runtime.onStartup.addListener(() => {
-    syncActionPopup();
+    restoreVaultFromSyncIfMissing().then(() => syncActionPopup());
   });
 }
-syncActionPopup();
+restoreVaultFromSyncIfMissing().then(() => syncActionPopup());
 
 // Direct toolbar click (fires when popup is "" — i.e., 0 or 1 target enabled)
 if (extApi.action && extApi.action.onClicked) {

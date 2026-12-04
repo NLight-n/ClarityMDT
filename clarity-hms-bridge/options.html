@@ -133,6 +133,20 @@
     .status.error { color: #b91c1c; }
     .hidden { display: none; }
     .muted { font-size: 11px; color: #64748b; }
+    .saved-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #15803d;
+      background: #dcfce7;
+      border: 1px solid #bbf7d0;
+      border-radius: 999px;
+      padding: 2px 8px;
+      white-space: nowrap;
+    }
+    .saved-badge.hidden { display: none; }
   </style>
 </head>
 <body>
@@ -162,6 +176,11 @@
     </div>
 
     <div id="pinStatus" class="status"></div>
+    <div class="pin-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
+      <button id="exportBackupBtn" class="secondary hidden" type="button">Export Encrypted Backup</button>
+      <button id="importBackupBtn" class="secondary" type="button">Import Backup</button>
+      <input id="importBackupFile" type="file" accept=".json,application/json" class="hidden" />
+    </div>
   </div>
 
   <!-- ClarityMDT -->
@@ -171,6 +190,7 @@
         <div class="card-title">ClarityMDT</div>
         <div class="card-url">https://192.168.11.143</div>
       </div>
+      <span id="claritySavedBadge" class="saved-badge hidden">&#10003; Credentials saved</span>
     </div>
     <div class="controls-row">
       <label class="inline">
@@ -205,6 +225,7 @@
         <div class="card-title">IRLog</div>
         <div class="card-url">https://192.168.11.143/irlog</div>
       </div>
+      <span id="irlogSavedBadge" class="saved-badge hidden">&#10003; Credentials saved</span>
     </div>
     <div class="controls-row">
       <label class="inline">
@@ -239,6 +260,7 @@
         <div class="card-title">InstaHMS</div>
         <div class="card-url">http://192.168.10.12/instahms</div>
       </div>
+      <span id="hmsSavedBadge" class="saved-badge hidden">&#10003; Credentials saved</span>
     </div>
     <div class="controls-row">
       <label class="inline">
@@ -271,6 +293,7 @@
         <div class="card-title">Medsynapse PACS</div>
         <div class="card-url">http://192.168.10.222</div>
       </div>
+      <span id="pacsSavedBadge" class="saved-badge hidden">&#10003; Credentials saved</span>
     </div>
     <div class="controls-row">
       <label class="inline">
