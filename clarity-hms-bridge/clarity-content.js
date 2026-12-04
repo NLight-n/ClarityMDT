@@ -5,6 +5,24 @@
   const parser = globalThis.ClarityHmsParser;
   if (!parser) return;
 
+  let buttonToggles = {
+    clarityFetch: true,
+    clarityPacs: true,
+    irlogPacs: true,
+    irlogEmr: true,
+  };
+
+  async function loadButtonToggles() {
+    try {
+      const data = await extApi.storage.local.get({ buttonToggles });
+      if (data && data.buttonToggles) {
+        buttonToggles = { ...buttonToggles, ...data.buttonToggles };
+      }
+    } catch (_err) {
+      // Use defaults
+    }
+  }
+
   function formatPayloadForTarget(payload, targetApp) {
     if (!payload) return payload;
     const formattedMrn =
@@ -167,6 +185,12 @@
 
     mrnInput.dataset.hmsBridgeAttached = "true";
 
+    // Always replay Push prefill even if Fetch from HMS button is toggled off
+    if (!buttonToggles.clarityFetch) {
+      consumePendingPushPrefill("clarity");
+      return;
+    }
+
     const btn = document.createElement("button");
     btn.id = "clarity-fetch-hms-btn";
     btn.type = "button";
@@ -233,6 +257,7 @@
   }
 
   function attachCaseDetailPacsButton() {
+    if (!buttonToggles.clarityPacs) return;
     const pathname = window.location.pathname;
     if (!/^\/cases\/[^/]+/.test(pathname) || pathname.startsWith("/cases/new")) {
       return;
@@ -276,6 +301,7 @@
 
   function attachIrlogViewPacsButton() {
     if (!window.location.pathname.startsWith("/irlog")) return;
+    if (!buttonToggles.irlogPacs && !buttonToggles.irlogEmr) return;
 
     const groups = document.querySelectorAll(".form-group");
     for (const group of groups) {
@@ -285,32 +311,35 @@
       const valueDiv = group.querySelector("div.form-input");
       if (!valueDiv || valueDiv.dataset.pacsBridgeAttached === "true") continue;
 
-      // Skip if IRLog's native React PACS button is already rendered
-      if (valueDiv.parentElement && valueDiv.parentElement.querySelector("button")) {
-        valueDiv.dataset.pacsBridgeAttached = "true";
-        continue;
-      }
-
       const mrn = (valueDiv.textContent || "").trim();
       if (!mrn) continue;
 
       valueDiv.dataset.pacsBridgeAttached = "true";
 
       const row = document.createElement("div");
-      row.style.cssText = "display:flex;align-items:center;gap:8px;";
+      row.style.cssText = "display:flex;align-items:center;gap:6px;";
       valueDiv.style.flex = "1";
       valueDiv.style.minWidth = "0";
       valueDiv.parentNode.insertBefore(row, valueDiv);
       row.appendChild(valueDiv);
 
-      const pacsBtn = document.createElement("button");
-      pacsBtn.id = "irlog-ext-pacs-btn";
-      pacsBtn.type = "button";
-      pacsBtn.textContent = "PACS";
-      pacsBtn.title = "Open studies in Medsynapse PACS";
-      pacsBtn.style.cssText =
-        "appearance:none !important;-webkit-appearance:none !important;background-color:#1e40af !important;background-image:none !important;color:#ffffff !important;border:0 !important;border-radius:4px !important;padding:4px 10px !important;height:auto !important;min-width:auto !important;width:auto !important;cursor:pointer !important;font-size:12px !important;font-weight:600 !important;line-height:1.4 !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;white-space:nowrap !important;flex-shrink:0 !important;box-shadow:none !important;";
+      const makeBtn = (id, text, bg, title) => {
+        const b = document.createElement("button");
+        b.id = id;
+        b.type = "button";
+        b.textContent = text;
+        b.title = title;
+        b.style.cssText =
+          `appearance:none !important;-webkit-appearance:none !important;background-color:${bg} !important;background-image:none !important;color:#ffffff !important;border:0 !important;border-radius:4px !important;padding:4px 10px !important;height:auto !important;min-width:auto !important;width:auto !important;cursor:pointer !important;font-size:12px !important;font-weight:600 !important;line-height:1.4 !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;white-space:nowrap !important;flex-shrink:0 !important;box-shadow:none !important;`;
+        return b;
+      };
 
+      const pacsBtn = makeBtn(
+        "irlog-ext-pacs-btn",
+        "PACS",
+        "#1e40af",
+        "Open studies in Medsynapse PACS"
+      );
       pacsBtn.addEventListener("click", async () => {
         const liveMrn = (valueDiv.textContent || "").trim();
         if (!liveMrn) return;
@@ -320,7 +349,102 @@
         });
       });
 
-      row.appendChild(pacsBtn);
+      const emrBtn = makeBtn(
+        "irlog-ext-emr-btn",
+        "EMR",
+        "#0f766e",
+        "Open Patient EMR in InstaHMS"
+      );
+      emrBtn.addEventListener("click", () => {
+        const liveMrn = normalizeMrn((valueDiv.textContent || "").trim());
+        if (!liveMrn) return;
+        window.open(
+          `http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list&mr_no=${encodeURIComponent(
+            liveMrn
+          )}`,
+          "_blank"
+        );
+      });
+
+      if (buttonToggles.irlogPacs) {
+        row.appendChild(pacsBtn);
+      }
+      if (buttonToggles.irlogEmr) {
+        row.appendChild(emrBtn);
+      }
+    }
+  }
+
+  function attachWorklistExpandedButtons() {
+    if (!window.location.pathname.startsWith("/irlog/worklist")) return;
+    if (!buttonToggles.irlogPacs && !buttonToggles.irlogEmr) return;
+
+    const expandedCards = document.querySelectorAll(".appt-card-expanded");
+    for (const expanded of expandedCards) {
+      if (expanded.dataset.hmsBridgeAttached === "true") continue;
+
+      const cardRoot = expanded.parentElement;
+      if (!cardRoot) continue;
+
+      let mrn = "";
+      const spans = cardRoot.querySelectorAll("span");
+      for (const sp of spans) {
+        const txt = (sp.textContent || "").trim();
+        const m = txt.match(/^ID:\s*(.+)$/i);
+        if (m) {
+          mrn = m[1].trim();
+          break;
+        }
+      }
+      if (!mrn) continue;
+
+      expanded.dataset.hmsBridgeAttached = "true";
+
+      const btnRow = document.createElement("div");
+      btnRow.style.cssText =
+        "display:flex;align-items:center;gap:6px;margin-top:4px;";
+
+      const makeBtn = (text, bg, title) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = text;
+        b.title = title;
+        b.style.cssText =
+          `appearance:none !important;-webkit-appearance:none !important;background-color:${bg} !important;background-image:none !important;color:#ffffff !important;border:0 !important;border-radius:4px !important;padding:2px 8px !important;height:auto !important;min-width:auto !important;width:auto !important;cursor:pointer !important;font-size:11px !important;font-weight:600 !important;line-height:1.4 !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;white-space:nowrap !important;box-shadow:none !important;`;
+        return b;
+      };
+
+      const pacsBtn = makeBtn("PACS", "#1e40af", "Open studies in Medsynapse PACS");
+      pacsBtn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        await extApi.runtime.sendMessage({
+          type: "OPEN_PACS_BY_MRN",
+          mrn,
+        });
+      });
+
+      const emrBtn = makeBtn("EMR", "#0f766e", "Open Patient EMR in InstaHMS");
+      emrBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const paddedMrn = normalizeMrn(mrn);
+        window.open(
+          `http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list&mr_no=${encodeURIComponent(
+            paddedMrn
+          )}`,
+          "_blank"
+        );
+      });
+
+      if (buttonToggles.irlogPacs) {
+        btnRow.appendChild(pacsBtn);
+      }
+      if (buttonToggles.irlogEmr) {
+        btnRow.appendChild(emrBtn);
+      }
+      if (!btnRow.childElementCount) continue;
+      expanded.appendChild(btnRow);
     }
   }
 
@@ -354,14 +478,18 @@
   );
 
   // Next.js NewCasePage / CaseDetailPage / IRLog modals render asynchronously
-  const observer = new MutationObserver(() => {
+  loadButtonToggles().then(() => {
+    const observer = new MutationObserver(() => {
+      attachFetchButton();
+      attachCaseDetailPacsButton();
+      attachIrlogViewPacsButton();
+      attachWorklistExpandedButtons();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
     attachFetchButton();
     attachCaseDetailPacsButton();
     attachIrlogViewPacsButton();
+    attachWorklistExpandedButtons();
   });
-  observer.observe(document.body, { childList: true, subtree: true });
-
-  attachFetchButton();
-  attachCaseDetailPacsButton();
-  attachIrlogViewPacsButton();
 })();

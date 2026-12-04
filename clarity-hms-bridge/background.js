@@ -13,6 +13,7 @@ const TARGET_URLS = {
 };
 let inMemoryPrefill = null;
 let inMemoryPacsRequest = null;
+let inMemoryReportMrn = null;
 let inMemoryUnlockedCreds = null;
 let pendingAfterUnlock = null;
 const autoLoginArmed = {
@@ -275,6 +276,46 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "RAW_PRINT_ESTICKER") {
+    (async () => {
+      try {
+        const stored = await extApi.storage.local.get("nexusAuth");
+        const nexusAuth = (stored && stored.nexusAuth) || {};
+        const headers = {
+          "Content-Type": "application/json",
+        };
+        if (message.nexusToken || nexusAuth.token) {
+          headers["x-insta-nexus-token"] = message.nexusToken || nexusAuth.token;
+        }
+        if (message.nexusUser || nexusAuth.user) {
+          headers["x-insta-nexus-user"] = message.nexusUser || nexusAuth.user;
+        }
+
+        const res = await fetch("http://127.0.0.1:9876/devices/rawprint/print", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            document_name: "HMS RAW Document",
+            data: message.data,
+            target: "DMP",
+          }),
+        });
+
+        if (!res.ok) {
+          sendResponse({ ok: false, error: `HTTP_${res.status}` });
+          return;
+        }
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: err ? String(err.message || err) : "RAW_PRINT_FAILED",
+        });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "CONSUME_AUTO_LOGIN") {
     (async () => {
       const target = message.target;
@@ -329,6 +370,55 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       } catch (_err) {
         sendResponse({ ok: false, error: "NO_PATIENT" });
       }
+    })();
+    return true;
+  }
+
+  if (message.type === "SET_PENDING_REPORT_MRN") {
+    const cleanMrn = String(message.mrn || "").trim();
+    const studyDate = String(message.studyDate || "").trim();
+    const suid = String(message.suid || "").trim();
+    inMemoryReportMrn = cleanMrn ? { mrn: cleanMrn, studyDate, suid } : null;
+    (async () => {
+      try {
+        if (extApi.storage && extApi.storage.session) {
+          if (cleanMrn) {
+            await extApi.storage.session.set({
+              pendingReportSearch: inMemoryReportMrn,
+            });
+          } else {
+            await extApi.storage.session.remove("pendingReportSearch");
+          }
+        }
+      } catch (_err) {
+        // Ignore
+      }
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
+  if (message.type === "CONSUME_PENDING_REPORT_MRN") {
+    (async () => {
+      let req = inMemoryReportMrn;
+      inMemoryReportMrn = null;
+      try {
+        if (extApi.storage && extApi.storage.session) {
+          const data = await extApi.storage.session.get("pendingReportSearch");
+          if (data && data.pendingReportSearch) {
+            req = data.pendingReportSearch;
+          }
+          await extApi.storage.session.remove("pendingReportSearch");
+        }
+      } catch (_err) {
+        // Ignore
+      }
+      sendResponse({
+        ok: Boolean(req && req.mrn),
+        mrn: req ? req.mrn : null,
+        studyDate: req ? req.studyDate : null,
+        suid: req ? req.suid : null,
+      });
     })();
     return true;
   }

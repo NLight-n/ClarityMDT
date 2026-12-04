@@ -4,6 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Download, Puzzle, ExternalLink } from "lucide-react";
 
+const GITHUB_XPI_URL =
+  "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/downloads/clarity-hms-bridge.xpi";
+const GITHUB_CHROME_ZIP_URL =
+  "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/downloads/clarity-hms-bridge-chrome.zip";
+
 export function BrowserExtensionSettings() {
   return (
     <div className="space-y-6">
@@ -20,7 +25,7 @@ export function BrowserExtensionSettings() {
         <CardContent className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild>
-              <a href="/api/extensions/firefox">
+              <a href={GITHUB_XPI_URL}>
                 <ExternalLink className="mr-2 h-4 w-4" />
                 Install Firefox Extension
               </a>
@@ -28,8 +33,8 @@ export function BrowserExtensionSettings() {
 
             <Button variant="outline" asChild>
               <a
-                href="/downloads/clarity-hms-bridge.xpi"
-                download="clarity-hms-bridge-0.1.0.xpi"
+                href={GITHUB_XPI_URL}
+                download="clarity-hms-bridge.xpi"
               >
                 <Download className="mr-2 h-4 w-4" />
                 Download .xpi File
@@ -80,7 +85,7 @@ export function BrowserExtensionSettings() {
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="outline" asChild>
               <a
-                href="/downloads/clarity-hms-bridge-chrome.zip"
+                href={GITHUB_CHROME_ZIP_URL}
                 download="clarity-hms-bridge-chrome.zip"
               >
                 <Download className="mr-2 h-4 w-4" />

@@ -3,7 +3,26 @@
 (function () {
   const extApi = globalThis.browser ?? globalThis.chrome;
   const PENDING_SUID_KEY = "clarityPendingPacsSuid";
+  const PENDING_REPORT_SUID_KEY = "clarityPendingReportSuid";
   let openedSuidInThisPage = false;
+  let openedReportSuidInThisPage = false;
+  let searchSubmitting = false;
+  let reportSearchSubmitting = false;
+  let buttonToggles = {
+    pacsLink: true,
+    pacsReport: true,
+  };
+
+  async function loadButtonToggles() {
+    try {
+      const data = await extApi.storage.local.get({ buttonToggles });
+      if (data && data.buttonToggles) {
+        buttonToggles = { ...buttonToggles, ...data.buttonToggles };
+      }
+    } catch (_err) {
+      // Use defaults
+    }
+  }
 
   function toPacsMrn(rawMrn) {
     const trimmed = String(rawMrn || "").trim();
@@ -65,6 +84,8 @@
     const patientInput = document.getElementById("PatientID");
     const findBtn = document.getElementById("cmdfind");
     if (!patientInput || !findBtn) return false;
+
+    searchSubmitting = true;
 
     if (suid) {
       try {
@@ -137,7 +158,239 @@
     return copied;
   }
 
+  function formatStudyDateForInput(isoDate, sampleValue) {
+    const match = String(isoDate || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return "";
+    const [, yyyy, mm, dd] = match;
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mmm = months[parseInt(mm, 10) - 1] || mm;
+    const sample = String(sampleValue || "").trim();
+
+    if (/^\d{2}-[A-Za-z]{3}-\d{4}$/.test(sample)) {
+      return `${dd}-${mmm}-${yyyy}`;
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(sample)) {
+      return `${dd}/${mm}/${yyyy}`;
+    }
+    if (/^\d{2}-\d{2}-\d{4}$/.test(sample)) {
+      return `${dd}-${mm}-${yyyy}`;
+    }
+    if (/^\d{4}\/\d{2}\/\d{2}$/.test(sample)) {
+      return `${yyyy}/${mm}/${dd}`;
+    }
+    // Medsynapse default is typically DD-MMM-YYYY or YYYY-MM-DD
+    return sample ? `${yyyy}-${mm}-${dd}` : `${dd}-${mmm}-${yyyy}`;
+  }
+
+  function setReportCompactLayout(compact) {
+    const styleId = "clarity-rcs-compact-style";
+    let styleEl = document.getElementById(styleId);
+
+    if (!compact) {
+      if (styleEl) styleEl.remove();
+      return;
+    }
+
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = styleId;
+      styleEl.textContent = `
+        body, html { overflow: hidden !important; margin: 0 !important; padding: 0 !important; }
+        .modal-header, form#Form1 > br, .heading_W, .footer, .page-footer, #footer {
+          display: none !important;
+        }
+        ul.nav.nav-pills {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          height: 32px !important;
+          margin: 0 !important;
+          padding: 3px 8px !important;
+          background: #f1f5f9 !important;
+          border-bottom: 1px solid #cbd5e1 !important;
+          z-index: 10000 !important;
+        }
+        ul.nav.nav-pills > li > a {
+          padding: 3px 10px !important;
+          font-size: 12px !important;
+        }
+        #divReport {
+          position: fixed !important;
+          top: 32px !important;
+          left: 0 !important;
+          width: 100vw !important;
+          height: calc(100vh - 32px) !important;
+          min-height: calc(100vh - 32px) !important;
+          z-index: 9999 !important;
+          background: #ffffff !important;
+        }
+      `;
+      document.head.appendChild(styleEl);
+    }
+  }
+
+  function collapseReportSearchPanel() {
+    const searchInput = document.getElementById("serachText");
+    if (!searchInput) return;
+    const searchTable = searchInput.closest("table");
+    if (!searchTable) return;
+
+    searchTable.style.display = "none";
+
+    let toggleBtn = document.getElementById("clarity-toggle-rcs-search");
+    if (!toggleBtn) {
+      toggleBtn = document.createElement("button");
+      toggleBtn.id = "clarity-toggle-rcs-search";
+      toggleBtn.type = "button";
+      toggleBtn.style.cssText =
+        "position:fixed;top:4px;right:12px;z-index:99999;padding:3px 10px;font-size:11px;font-weight:600;border:none;border-radius:4px;background:#0f766e;color:#ffffff;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.25);";
+      toggleBtn.addEventListener("click", () => {
+        const isHidden = searchTable.style.display === "none";
+        searchTable.style.display = isHidden ? "" : "none";
+        setReportCompactLayout(!isHidden);
+        toggleBtn.textContent = isHidden
+          ? "Hide Search Filters"
+          : "Show Search Filters";
+      });
+      document.body.appendChild(toggleBtn);
+    }
+    toggleBtn.textContent = "Show Search Filters";
+
+    // Apply compact layout immediately and once again after the PDF iframe mounts
+    setReportCompactLayout(true);
+    setTimeout(() => setReportCompactLayout(true), 400);
+  }
+
+  function tryOpenReportBySuid(suid) {
+    if (!suid || openedReportSuidInThisPage || reportSearchSubmitting) return false;
+    const rows = document.querySelectorAll("#datatable tbody tr[tag]");
+    for (const row of rows) {
+      if ((row.getAttribute("tag") || "").trim() === suid) {
+        const reportLink = row.querySelector('a[onclick*="showReport"]');
+        if (!reportLink) continue;
+        openedReportSuidInThisPage = true;
+        setTimeout(() => {
+          reportLink.click();
+          collapseReportSearchPanel();
+        }, 150);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function checkPendingReportSuid() {
+    if (reportSearchSubmitting) return;
+    let pendingSuid = "";
+    try {
+      pendingSuid = window.sessionStorage.getItem(PENDING_REPORT_SUID_KEY) || "";
+    } catch (_err) {
+      return;
+    }
+    if (!pendingSuid) return;
+
+    if (tryOpenReportBySuid(pendingSuid)) {
+      try {
+        window.sessionStorage.removeItem(PENDING_REPORT_SUID_KEY);
+      } catch (_err) {
+        // Ignore
+      }
+    }
+  }
+
+  function runReportContentSearch(rawMrn, studyDate, suid) {
+    const pacsMrn = toPacsMrn(rawMrn);
+    if (!pacsMrn) return false;
+
+    const searchInput = document.getElementById("serachText");
+    const searchBtn = document.getElementById("search");
+    if (!searchInput || !searchBtn) return false;
+
+    if (suid) {
+      reportSearchSubmitting = true;
+      try {
+        window.sessionStorage.setItem(PENDING_REPORT_SUID_KEY, suid);
+      } catch (_err) {
+        // Ignore
+      }
+    }
+
+    searchInput.value = pacsMrn;
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    searchInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    if (studyDate) {
+      const dateFrom = document.getElementById("DateFrom");
+      const dateTo = document.getElementById("DateTo");
+      const chkFrom = document.getElementById("chkSearchDateFrom");
+      const chkTo = document.getElementById("chkSearchDateTo");
+
+      if (chkFrom) chkFrom.checked = true;
+      if (chkTo) chkTo.checked = true;
+
+      if (dateFrom) {
+        const formatted = formatStudyDateForInput(studyDate, dateFrom.value);
+        if (formatted) {
+          dateFrom.value = formatted;
+          dateFrom.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      if (dateTo) {
+        const formatted = formatStudyDateForInput(studyDate, dateTo.value);
+        if (formatted) {
+          dateTo.value = formatted;
+          dateTo.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    }
+
+    setTimeout(() => {
+      searchBtn.click();
+      // Allow AJAX-rendered #datatable results to be matched after search starts
+      setTimeout(() => {
+        reportSearchSubmitting = false;
+        checkPendingReportSuid();
+      }, 300);
+    }, 100);
+    return true;
+  }
+
+  async function openReportSearchForMrn(mrn, studyDate, suid) {
+    const cleanMrn = toPacsMrn(mrn);
+    if (!cleanMrn) return;
+
+    try {
+      await extApi.runtime.sendMessage({
+        type: "SET_PENDING_REPORT_MRN",
+        mrn: cleanMrn,
+        studyDate: studyDate || "",
+        suid: suid || "",
+      });
+    } catch (_err) {
+      // Ignore
+    }
+
+    // Trigger Medsynapse's sidebar Report Content Search link (#A8 / OpenRCS())
+    // which generates the required ?prm= token without triggering ForgedError.
+    const docsToCheck = [document];
+    try {
+      if (window.top && window.top.document && window.top.document !== document) {
+        docsToCheck.push(window.top.document);
+      }
+    } catch (_err) {}
+
+    for (const doc of docsToCheck) {
+      const rcsLink = doc.querySelector('#A8, a[onclick*="OpenRCS"]');
+      if (rcsLink) {
+        rcsLink.click();
+        return;
+      }
+    }
+  }
+
   function attachCopyStudyLinkButtons() {
+    if (!buttonToggles.pacsLink && !buttonToggles.pacsReport) return;
     const leftRows = document.querySelectorAll("#dataTable1 tbody tr");
     const rightRows = document.querySelectorAll("#dataTable2 tbody tr");
     if (!leftRows.length || !rightRows.length) return;
@@ -150,8 +403,10 @@
 
       const piCell = rightRow.querySelector('td[tag="PI"]');
       const siCell = rightRow.querySelector('td[tag="SI"]');
+      const sdCell = rightRow.querySelector('td[tag="SD"]');
       const mrn = piCell ? (piCell.textContent || "").trim() : "";
       const suid = siCell ? (siCell.textContent || "").trim() : "";
+      const studyDate = sdCell ? (sdCell.textContent || "").trim() : "";
       if (!mrn || !suid) continue;
 
       const firstCell = leftRow.children[0];
@@ -241,11 +496,36 @@
         e.stopPropagation();
       });
 
-      firstCell.insertBefore(btn, firstCell.firstChild);
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.textContent = "R";
+      reportBtn.title = "Search finalized reports for this MRN";
+      reportBtn.style.cssText =
+        "margin-right:4px;padding:1px 5px;font-size:10px;font-weight:700;border:none;border-radius:3px;background:#1e40af;color:#ffffff;cursor:pointer;vertical-align:middle;line-height:1.3;";
+
+      reportBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openReportSearchForMrn(mrn, studyDate, suid);
+      });
+
+      reportBtn.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+      });
+
+      if (buttonToggles.pacsReport && buttonToggles.pacsLink) {
+        firstCell.insertBefore(reportBtn, firstCell.firstChild);
+        firstCell.insertBefore(btn, reportBtn);
+      } else if (buttonToggles.pacsReport) {
+        firstCell.insertBefore(reportBtn, firstCell.firstChild);
+      } else if (buttonToggles.pacsLink) {
+        firstCell.insertBefore(btn, firstCell.firstChild);
+      }
     }
   }
 
   function checkPendingSuidAfterReload() {
+    if (searchSubmitting) return;
     let pendingSuid = "";
     try {
       pendingSuid = window.sessionStorage.getItem(PENDING_SUID_KEY) || "";
@@ -297,14 +577,38 @@
     checkPendingSuidAfterReload();
   }
 
-  attachCopyStudyLinkButtons();
-  consumePendingPacsSearch();
+  async function consumePendingReportSearch() {
+    if (!document.getElementById("serachText") || !document.getElementById("search")) {
+      return;
+    }
 
-  const observer = new MutationObserver(() => {
-    attachCopyStudyLinkButtons();
-    checkPendingSuidAfterReload();
-  });
-  if (document.body) {
-    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      const res = await extApi.runtime.sendMessage({
+        type: "CONSUME_PENDING_REPORT_MRN",
+      });
+      if (res && res.ok && res.mrn) {
+        runReportContentSearch(res.mrn, res.studyDate, res.suid);
+        return;
+      }
+    } catch (_err) {
+      // Ignore
+    }
+
+    checkPendingReportSuid();
   }
+
+  loadButtonToggles().then(() => {
+    attachCopyStudyLinkButtons();
+    consumePendingPacsSearch();
+    consumePendingReportSearch();
+
+    const observer = new MutationObserver(() => {
+      attachCopyStudyLinkButtons();
+      checkPendingSuidAfterReload();
+      checkPendingReportSuid();
+    });
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  });
 })();

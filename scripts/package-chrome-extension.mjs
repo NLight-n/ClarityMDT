@@ -4,7 +4,7 @@ import archiver from "archiver";
 
 const rootDir = process.cwd();
 const srcDir = path.join(rootDir, "clarity-hms-bridge");
-const outPath = path.join(rootDir, "public", "downloads", "clarity-hms-bridge-chrome.zip");
+const outPath = path.join(rootDir, "clarity-hms-bridge", "downloads", "clarity-hms-bridge-chrome.zip");
 
 const manifest = JSON.parse(
   fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8")

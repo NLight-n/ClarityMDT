@@ -11,6 +11,19 @@
     pacs: ["http://192.168.10.222/*"],
   };
 
+  const DEFAULT_BUTTON_TOGGLES = {
+    clarityFetch: true,
+    clarityPacs: true,
+    irlogPacs: true,
+    irlogEmr: true,
+    hmsCnslt: true,
+    hmsEmr: true,
+    hmsPacs: true,
+    hmsEstkr: false,
+    pacsLink: true,
+    pacsReport: true,
+  };
+
   const els = {
     enableClarity: document.getElementById("enableClarity"),
     enableIrlog: document.getElementById("enableIrlog"),
@@ -18,6 +31,17 @@
     permIrlog: document.getElementById("permIrlog"),
     permInstahms: document.getElementById("permInstahms"),
     permPacs: document.getElementById("permPacs"),
+
+    btnClarityFetch: document.getElementById("btnClarityFetch"),
+    btnClarityPacs: document.getElementById("btnClarityPacs"),
+    btnIrlogPacs: document.getElementById("btnIrlogPacs"),
+    btnIrlogEmr: document.getElementById("btnIrlogEmr"),
+    btnHmsCnslt: document.getElementById("btnHmsCnslt"),
+    btnHmsEmr: document.getElementById("btnHmsEmr"),
+    btnHmsPacs: document.getElementById("btnHmsPacs"),
+    btnHmsEstkr: document.getElementById("btnHmsEstkr"),
+    btnPacsLink: document.getElementById("btnPacsLink"),
+    btnPacsReport: document.getElementById("btnPacsReport"),
 
     vaultStateText: document.getElementById("vaultStateText"),
     lockNowBtn: document.getElementById("lockNowBtn"),
@@ -135,11 +159,23 @@
     const localData = await extApi.storage.local.get({
       enableClarity: true,
       enableIrlog: false,
+      buttonToggles: DEFAULT_BUTTON_TOGGLES,
       encryptedVault: null,
     });
 
+    const bt = { ...DEFAULT_BUTTON_TOGGLES, ...(localData.buttonToggles || {}) };
     els.enableClarity.checked = Boolean(localData.enableClarity);
     els.enableIrlog.checked = Boolean(localData.enableIrlog);
+    els.btnClarityFetch.checked = Boolean(bt.clarityFetch);
+    els.btnClarityPacs.checked = Boolean(bt.clarityPacs);
+    els.btnIrlogPacs.checked = Boolean(bt.irlogPacs);
+    els.btnIrlogEmr.checked = Boolean(bt.irlogEmr);
+    els.btnHmsCnslt.checked = Boolean(bt.hmsCnslt);
+    els.btnHmsEmr.checked = Boolean(bt.hmsEmr);
+    els.btnHmsPacs.checked = Boolean(bt.hmsPacs);
+    els.btnHmsEstkr.checked = Boolean(bt.hmsEstkr);
+    els.btnPacsLink.checked = Boolean(bt.pacsLink);
+    els.btnPacsReport.checked = Boolean(bt.pacsReport);
 
     const hasVault = Boolean(localData.encryptedVault);
     const sessionState = await extApi.runtime.sendMessage({
@@ -187,8 +223,38 @@
     await extApi.runtime.sendMessage({ type: "SYNC_ACTION_POPUP" });
   }
 
+  async function saveButtonToggles() {
+    const buttonToggles = {
+      clarityFetch: els.btnClarityFetch.checked,
+      clarityPacs: els.btnClarityPacs.checked,
+      irlogPacs: els.btnIrlogPacs.checked,
+      irlogEmr: els.btnIrlogEmr.checked,
+      hmsCnslt: els.btnHmsCnslt.checked,
+      hmsEmr: els.btnHmsEmr.checked,
+      hmsPacs: els.btnHmsPacs.checked,
+      hmsEstkr: els.btnHmsEstkr.checked,
+      pacsLink: els.btnPacsLink.checked,
+      pacsReport: els.btnPacsReport.checked,
+    };
+    await extApi.storage.local.set({ buttonToggles });
+  }
+
   els.enableClarity.addEventListener("change", saveTargetToggles);
   els.enableIrlog.addEventListener("change", saveTargetToggles);
+  for (const btnEl of [
+    els.btnClarityFetch,
+    els.btnClarityPacs,
+    els.btnIrlogPacs,
+    els.btnIrlogEmr,
+    els.btnHmsCnslt,
+    els.btnHmsEmr,
+    els.btnHmsPacs,
+    els.btnHmsEstkr,
+    els.btnPacsLink,
+    els.btnPacsReport,
+  ]) {
+    btnEl.addEventListener("change", saveButtonToggles);
+  }
 
   els.permClarity.addEventListener("change", () =>
     togglePermission(els.permClarity, ORIGINS.clarity)

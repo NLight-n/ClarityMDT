@@ -47,6 +47,22 @@
       margin-bottom: 8px;
       font-size: 12px;
     }
+    .buttons-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+    .buttons-row-label {
+      font-weight: 700;
+      color: #475569;
+    }
     label.inline {
       display: inline-flex;
       align-items: center;
@@ -166,6 +182,11 @@
         <span>Site Permission</span>
       </label>
     </div>
+    <div class="buttons-row">
+      <span class="buttons-row-label">Buttons:</span>
+      <label class="inline"><input type="checkbox" id="btnClarityFetch" /><span>Fetch from HMS</span></label>
+      <label class="inline"><input type="checkbox" id="btnClarityPacs" /><span>PACS</span></label>
+    </div>
     <ul class="feature-list">
       <li><strong>Toolbar Push:</strong> Send patient details from InstaHMS directly to New Case.</li>
       <li><strong>Fetch from HMS:</strong> Auto-fill Name, Age &amp; Gender from MRN (with SN00 padding).</li>
@@ -195,6 +216,11 @@
         <span>Site Permission</span>
       </label>
     </div>
+    <div class="buttons-row">
+      <span class="buttons-row-label">Buttons:</span>
+      <label class="inline"><input type="checkbox" id="btnIrlogPacs" /><span>PACS</span></label>
+      <label class="inline"><input type="checkbox" id="btnIrlogEmr" /><span>EMR</span></label>
+    </div>
     <ul class="feature-list">
       <li><strong>Toolbar Push:</strong> Open a pre-filled New Appointment modal on Worklist.</li>
       <li><strong>On-Blur HMS Lookup:</strong> Auto-fetch from InstaHMS when MRN isn't in IRLog.</li>
@@ -220,6 +246,13 @@
         <span>Site Permission</span>
       </label>
     </div>
+    <div class="buttons-row">
+      <span class="buttons-row-label">Buttons:</span>
+      <label class="inline"><input type="checkbox" id="btnHmsCnslt" /><span>Cnslt</span></label>
+      <label class="inline"><input type="checkbox" id="btnHmsEmr" /><span>EMR</span></label>
+      <label class="inline"><input type="checkbox" id="btnHmsPacs" /><span>PACS</span></label>
+      <label class="inline"><input type="checkbox" id="btnHmsEstkr" /><span>e-stkr</span></label>
+    </div>
     <ul class="feature-list">
       <li><strong>Outpatient List Shortcuts:</strong> Adds <em>Cnslt</em> and <em>EMR</em> new-tab buttons next to each patient.</li>
       <li><strong>EMR Page:</strong> Adds <em>PACS</em> button next to MR No. and enables scraping to ClarityMDT/IRLog.</li>
@@ -244,6 +277,11 @@
         <input type="checkbox" id="permPacs" />
         <span>Site Permission</span>
       </label>
+    </div>
+    <div class="buttons-row">
+      <span class="buttons-row-label">Buttons:</span>
+      <label class="inline"><input type="checkbox" id="btnPacsLink" /><span>Link</span></label>
+      <label class="inline"><input type="checkbox" id="btnPacsReport" /><span>R (Report)</span></label>
     </div>
     <ul class="feature-list">
       <li><strong>Direct MRN Search:</strong> Opens PACS, sets Time Frame to All, and searches by MRN.</li>
