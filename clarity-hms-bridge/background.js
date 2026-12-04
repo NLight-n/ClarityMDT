@@ -7,6 +7,7 @@ const INSTAHMS_EMR_URL =
 
 const BASE_ORIGIN = "https://192.168.11.143";
 const PACS_LOGIN_URL = "http://192.168.10.222/PACSLogin";
+const PATHOLOGY_HOME_URL = "http://192.168.10.250/pws/home.aspx";
 const REMOTE_MANIFEST_URL =
   "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/manifest.json";
 const CLARITY_FIREFOX_INSTALL_URL = `${BASE_ORIGIN}/api/extensions/firefox`;
@@ -26,6 +27,7 @@ const TARGET_URLS = {
 let inMemoryPrefill = null;
 let inMemoryPacsRequest = null;
 let inMemoryReportMrn = null;
+let inMemoryPathologyMrn = null;
 let inMemoryUnlockedCreds = null;
 let pendingAfterUnlock = null;
 const autoLoginArmed = {
@@ -33,7 +35,20 @@ const autoLoginArmed = {
   irlog: 0,
   instahms: 0,
   pacs: 0,
+  pathology: 0,
 };
+
+function normalizeSnMrn(rawMrn) {
+  const clean = String(rawMrn || "").trim();
+  if (!clean) return "";
+  if (/^\d{1,8}$/.test(clean)) {
+    return `SN${clean.padStart(8, "0")}`;
+  }
+  if (/^sn\d{1,8}$/i.test(clean)) {
+    return `SN${clean.slice(2).padStart(8, "0")}`;
+  }
+  return clean;
+}
 
 function armAutoLogin(target) {
   if (!Object.prototype.hasOwnProperty.call(autoLoginArmed, target)) return;
@@ -296,6 +311,12 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         pendingAfterUnlock = null;
         if (deferred && deferred.type === "OPEN_PACS_WITH_MRN" && deferred.mrn) {
           await openPacsWithMrn(deferred.mrn, deferred.suid);
+        } else if (
+          deferred &&
+          deferred.type === "OPEN_PATHOLOGY_BY_MRN" &&
+          deferred.mrn
+        ) {
+          await openPathologyWithMrn(deferred.mrn);
         }
         sendResponse({ ok: true });
       })
@@ -490,6 +511,56 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "CONSUME_PENDING_PATHOLOGY_MRN") {
+    const peekOnly = Boolean(message.peek);
+    (async () => {
+      let mrn = inMemoryPathologyMrn;
+      if (!peekOnly) {
+        inMemoryPathologyMrn = null;
+      }
+
+      try {
+        if (extApi.storage && extApi.storage.session) {
+          const data = await extApi.storage.session.get("pendingPathologyMrn");
+          if (data && data.pendingPathologyMrn) {
+            mrn = data.pendingPathologyMrn;
+          }
+          if (!peekOnly) {
+            await extApi.storage.session.remove("pendingPathologyMrn");
+          }
+        }
+      } catch (_err) {
+        // Ignore storage errors
+      }
+
+      sendResponse({ ok: Boolean(mrn), mrn: mrn || null });
+    })();
+    return true;
+  }
+
+  if (message.type === "OPEN_PATHOLOGY_BY_MRN") {
+    const mrn = normalizeSnMrn(message.mrn);
+    if (!mrn) {
+      sendResponse({ ok: false, error: "MISSING_MRN" });
+      return false;
+    }
+
+    (async () => {
+      const unlockState = await promptUnlockIfLocked({
+        type: "OPEN_PATHOLOGY_BY_MRN",
+        mrn,
+      });
+      if (unlockState === "PROMPTED") {
+        sendResponse({ ok: true, prompted: true });
+        return;
+      }
+
+      await openPathologyWithMrn(mrn);
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
   if (message.type === "CONSUME_PENDING_PREFILL") {
     (async () => {
       let payload = inMemoryPrefill;
@@ -615,6 +686,40 @@ extApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return false;
 });
+
+async function openPathologyWithMrn(rawMrn) {
+  const mrn = normalizeSnMrn(rawMrn);
+  if (!mrn) return false;
+
+  armAutoLogin("pathology");
+  inMemoryPathologyMrn = mrn;
+  try {
+    if (extApi.storage && extApi.storage.session) {
+      await extApi.storage.session.set({ pendingPathologyMrn: mrn });
+    }
+  } catch (_err) {
+    // inMemoryPathologyMrn remains available as fallback
+  }
+
+  try {
+    const pwsTabs = await extApi.tabs.query({
+      url: "http://192.168.10.250/pws/*",
+    });
+    const existingTab = pwsTabs && pwsTabs[0];
+    if (existingTab && existingTab.id) {
+      await extApi.tabs.update(existingTab.id, {
+        url: PATHOLOGY_HOME_URL,
+        active: true,
+      });
+      return true;
+    }
+  } catch (_err) {
+    // Ignore tab query failure and create a new tab
+  }
+
+  await extApi.tabs.create({ url: PATHOLOGY_HOME_URL });
+  return true;
+}
 
 function compareVersions(a, b) {
   const pa = String(a || "0").split(".").map((n) => parseInt(n, 10) || 0);

@@ -9,6 +9,7 @@
     irlog: ["https://192.168.11.143/*"],
     instahms: ["http://192.168.10.12/instahms/*"],
     pacs: ["http://192.168.10.222/*"],
+    pathology: ["http://192.168.10.250/*"],
   };
 
   const DEFAULT_BUTTON_TOGGLES = {
@@ -19,6 +20,7 @@
     hmsCnslt: true,
     hmsEmr: true,
     hmsPacs: true,
+    hmsPath: true,
     hmsEstkr: false,
     pacsLink: true,
     pacsReport: true,
@@ -31,6 +33,7 @@
     permIrlog: document.getElementById("permIrlog"),
     permInstahms: document.getElementById("permInstahms"),
     permPacs: document.getElementById("permPacs"),
+    permPathology: document.getElementById("permPathology"),
 
     btnClarityFetch: document.getElementById("btnClarityFetch"),
     btnClarityPacs: document.getElementById("btnClarityPacs"),
@@ -39,6 +42,7 @@
     btnHmsCnslt: document.getElementById("btnHmsCnslt"),
     btnHmsEmr: document.getElementById("btnHmsEmr"),
     btnHmsPacs: document.getElementById("btnHmsPacs"),
+    btnHmsPath: document.getElementById("btnHmsPath"),
     btnHmsEstkr: document.getElementById("btnHmsEstkr"),
     btnPacsLink: document.getElementById("btnPacsLink"),
     btnPacsReport: document.getElementById("btnPacsReport"),
@@ -62,6 +66,7 @@
     irlogSavedBadge: document.getElementById("irlogSavedBadge"),
     hmsSavedBadge: document.getElementById("hmsSavedBadge"),
     pacsSavedBadge: document.getElementById("pacsSavedBadge"),
+    pathSavedBadge: document.getElementById("pathSavedBadge"),
 
     clarityUser: document.getElementById("clarityUser"),
     clarityPass: document.getElementById("clarityPass"),
@@ -72,6 +77,8 @@
     hmsPass: document.getElementById("hmsPass"),
     pacsUser: document.getElementById("pacsUser"),
     pacsPass: document.getElementById("pacsPass"),
+    pathUser: document.getElementById("pathUser"),
+    pathPass: document.getElementById("pathPass"),
 
     saveCredsBtn: document.getElementById("saveCredsBtn"),
     saveStatus: document.getElementById("saveStatus"),
@@ -91,6 +98,8 @@
     els.hmsPass,
     els.pacsUser,
     els.pacsPass,
+    els.pathUser,
+    els.pathPass,
   ];
 
   let activePin = null;
@@ -114,6 +123,7 @@
       irlog: Boolean(c.irlog && c.irlog.username && c.irlog.password),
       instahms: Boolean(c.instahms && c.instahms.username && c.instahms.password),
       pacs: Boolean(c.pacs && c.pacs.username && c.pacs.password),
+      pathology: Boolean(c.pathology && c.pathology.username && c.pathology.password),
     };
   }
 
@@ -123,6 +133,7 @@
     els.irlogSavedBadge.classList.toggle("hidden", !f.irlog);
     els.hmsSavedBadge.classList.toggle("hidden", !f.instahms);
     els.pacsSavedBadge.classList.toggle("hidden", !f.pacs);
+    els.pathSavedBadge.classList.toggle("hidden", !f.pathology);
   }
 
   function populateCreds(creds) {
@@ -136,6 +147,8 @@
     els.hmsPass.value = (c.instahms && c.instahms.password) || "";
     els.pacsUser.value = (c.pacs && c.pacs.username) || "";
     els.pacsPass.value = (c.pacs && c.pacs.password) || "";
+    els.pathUser.value = (c.pathology && c.pathology.username) || "";
+    els.pathPass.value = (c.pathology && c.pathology.password) || "";
   }
 
   function collectCreds() {
@@ -157,20 +170,26 @@
         username: els.pacsUser.value.trim(),
         password: els.pacsPass.value,
       },
+      pathology: {
+        username: els.pathUser.value.trim(),
+        password: els.pathPass.value,
+      },
     };
   }
 
   async function refreshPermissions() {
     if (!extApi.permissions || !extApi.permissions.contains) return;
-    const [hasClarity, hasHms, hasPacs] = await Promise.all([
+    const [hasClarity, hasHms, hasPacs, hasPath] = await Promise.all([
       extApi.permissions.contains({ origins: ORIGINS.clarity }),
       extApi.permissions.contains({ origins: ORIGINS.instahms }),
       extApi.permissions.contains({ origins: ORIGINS.pacs }),
+      extApi.permissions.contains({ origins: ORIGINS.pathology }),
     ]);
     els.permClarity.checked = hasClarity;
     els.permIrlog.checked = hasClarity;
     els.permInstahms.checked = hasHms;
     els.permPacs.checked = hasPacs;
+    els.permPathology.checked = hasPath;
   }
 
   async function togglePermission(checkbox, origins) {
@@ -242,6 +261,7 @@
     els.btnHmsCnslt.checked = Boolean(bt.hmsCnslt);
     els.btnHmsEmr.checked = Boolean(bt.hmsEmr);
     els.btnHmsPacs.checked = Boolean(bt.hmsPacs);
+    els.btnHmsPath.checked = Boolean(bt.hmsPath);
     els.btnHmsEstkr.checked = Boolean(bt.hmsEstkr);
     els.btnPacsLink.checked = Boolean(bt.pacsLink);
     els.btnPacsReport.checked = Boolean(bt.pacsReport);
@@ -310,6 +330,7 @@
       hmsCnslt: els.btnHmsCnslt.checked,
       hmsEmr: els.btnHmsEmr.checked,
       hmsPacs: els.btnHmsPacs.checked,
+      hmsPath: els.btnHmsPath.checked,
       hmsEstkr: els.btnHmsEstkr.checked,
       pacsLink: els.btnPacsLink.checked,
       pacsReport: els.btnPacsReport.checked,
@@ -327,6 +348,7 @@
     els.btnHmsCnslt,
     els.btnHmsEmr,
     els.btnHmsPacs,
+    els.btnHmsPath,
     els.btnHmsEstkr,
     els.btnPacsLink,
     els.btnPacsReport,
@@ -345,6 +367,9 @@
   );
   els.permPacs.addEventListener("change", () =>
     togglePermission(els.permPacs, ORIGINS.pacs)
+  );
+  els.permPathology.addEventListener("change", () =>
+    togglePermission(els.permPathology, ORIGINS.pathology)
   );
 
   els.setPinBtn.addEventListener("click", async () => {

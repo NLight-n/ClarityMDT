@@ -54,6 +54,7 @@ for (const file of [
   "hms-content.js",
   "login-content.js",
   "pacs-content.js",
+  "pathology-content.js",
   "parser.js",
   "options.html",
   "options.js",

@@ -3,7 +3,7 @@
     "clarity-hms-bridge@claritymdt.local": {
       "updates": [
         {
-          "version": "0.1.7",
+          "version": "0.1.8",
           "update_link": "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/downloads/clarity-hms-bridge.xpi"
         }
       ]

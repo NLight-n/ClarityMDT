@@ -9,6 +9,7 @@
     hmsCnslt: true,
     hmsEmr: true,
     hmsPacs: true,
+    hmsPath: true,
     hmsEstkr: false,
   };
 
@@ -76,7 +77,7 @@
   });
 
   function attachHmsPacsButton() {
-    if (!buttonToggles.hmsPacs) return;
+    if (!buttonToggles.hmsPacs && !buttonToggles.hmsPath) return;
     const table = document.querySelector("#patientDetailsTab");
     if (!table) return;
 
@@ -102,23 +103,48 @@
         innerDiv.style.gap = "6px";
       }
 
-      const pacsBtn = document.createElement("button");
-      pacsBtn.id = "hms-open-pacs-btn";
-      pacsBtn.dataset.hmsBridgeUi = "true";
-      pacsBtn.type = "button";
-      pacsBtn.textContent = "PACS";
-      pacsBtn.title = "Open studies in Medsynapse PACS";
-      pacsBtn.style.cssText =
-        "background:#b45309;color:#ffffff;border:none;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:6px;vertical-align:middle;";
+      const container = innerDiv || valueCell;
 
-      pacsBtn.addEventListener("click", async () => {
-        await extApi.runtime.sendMessage({
-          type: "OPEN_PACS_BY_MRN",
-          mrn,
+      if (buttonToggles.hmsPacs) {
+        const pacsBtn = document.createElement("button");
+        pacsBtn.id = "hms-open-pacs-btn";
+        pacsBtn.dataset.hmsBridgeUi = "true";
+        pacsBtn.type = "button";
+        pacsBtn.textContent = "PACS";
+        pacsBtn.title = "Open studies in Medsynapse PACS";
+        pacsBtn.style.cssText =
+          "background:#b45309;color:#ffffff;border:none;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:6px;vertical-align:middle;";
+
+        pacsBtn.addEventListener("click", async () => {
+          await extApi.runtime.sendMessage({
+            type: "OPEN_PACS_BY_MRN",
+            mrn,
+          });
         });
-      });
 
-      (innerDiv || valueCell).appendChild(pacsBtn);
+        container.appendChild(pacsBtn);
+      }
+
+      if (buttonToggles.hmsPath) {
+        const pathBtn = document.createElement("button");
+        pathBtn.id = "hms-open-path-btn";
+        pathBtn.dataset.hmsBridgeUi = "true";
+        pathBtn.type = "button";
+        pathBtn.textContent = "Path";
+        pathBtn.title = "Open Pathology results";
+        pathBtn.style.cssText =
+          "background:#0f766e;color:#ffffff;border:none;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:4px;vertical-align:middle;";
+
+        pathBtn.addEventListener("click", async () => {
+          await extApi.runtime.sendMessage({
+            type: "OPEN_PATHOLOGY_BY_MRN",
+            mrn,
+          });
+        });
+
+        container.appendChild(pathBtn);
+      }
+
       return;
     }
   }

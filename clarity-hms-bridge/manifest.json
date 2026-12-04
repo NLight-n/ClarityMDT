@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClarityMDT - InstaHMS Bridge",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Bridges basic patient demographics (MRN, Name, Age, Gender) from InstaHMS into ClarityMDT/IRLog and opens Medsynapse PACS studies.",
   "permissions": [
     "storage",
@@ -11,6 +11,7 @@
   "host_permissions": [
     "http://192.168.10.12/instahms/*",
     "http://192.168.10.222/*",
+    "http://192.168.10.250/*",
     "http://127.0.0.1:9876/*",
     "https://192.168.11.143/*",
     "http://localhost:3000/*",
@@ -73,8 +74,19 @@
     },
     {
       "matches": [
+        "http://192.168.10.250/*"
+      ],
+      "js": [
+        "pathology-content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "http://192.168.10.12/instahms/*",
         "http://192.168.10.222/*",
+        "http://192.168.10.250/*",
         "https://192.168.11.143/*",
         "http://localhost:3000/*"
       ],

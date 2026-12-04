@@ -25,6 +25,12 @@
     if (host === "192.168.10.222" && /\/PACSLogin/i.test(pathname)) {
       return "pacs";
     }
+    if (
+      host === "192.168.10.250" &&
+      /\/pws\/(home\.aspx)?$/i.test(pathname)
+    ) {
+      return "pathology";
+    }
     if (host === "192.168.10.12" && /\/instahms\/.*loginForm\.do/i.test(pathname)) {
       return "instahms";
     }
@@ -97,6 +103,17 @@
       const btn = document.querySelector(
         'input[type="submit"], button[type="submit"], #btnLogin, input[value*="login" i]'
       );
+      if (!userEl || !passEl || !btn) return false;
+      setInputValue(userEl, creds.username);
+      setInputValue(passEl, creds.password);
+      setTimeout(() => btn.click(), 80);
+      return true;
+    }
+
+    if (target === "pathology") {
+      const userEl = document.getElementById("ContentPlaceHolder1_usertxt");
+      const passEl = document.getElementById("ContentPlaceHolder1_passtxt");
+      const btn = document.getElementById("ContentPlaceHolder1_Button1");
       if (!userEl || !passEl || !btn) return false;
       setInputValue(userEl, creds.username);
       setInputValue(passEl, creds.password);

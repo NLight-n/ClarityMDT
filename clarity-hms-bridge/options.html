@@ -273,6 +273,7 @@
       <label class="inline"><input type="checkbox" id="btnHmsCnslt" /><span>Cnslt</span></label>
       <label class="inline"><input type="checkbox" id="btnHmsEmr" /><span>EMR</span></label>
       <label class="inline"><input type="checkbox" id="btnHmsPacs" /><span>PACS</span></label>
+      <label class="inline"><input type="checkbox" id="btnHmsPath" /><span>Path</span></label>
       <label class="inline"><input type="checkbox" id="btnHmsEstkr" /><span>e-stkr</span></label>
     </div>
     <ul class="feature-list">
@@ -313,6 +314,30 @@
     <div class="creds-grid">
       <input type="text" id="pacsUser" placeholder="Username" disabled />
       <input type="password" id="pacsPass" placeholder="Password" disabled />
+    </div>
+  </div>
+
+  <!-- Pathology (PWS) -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Pathology (PWS)</div>
+        <div class="card-url">http://192.168.10.250/pws</div>
+      </div>
+      <span id="pathSavedBadge" class="saved-badge hidden">&#10003; Credentials saved</span>
+    </div>
+    <div class="controls-row">
+      <label class="inline">
+        <input type="checkbox" id="permPathology" />
+        <span>Site Permission</span>
+      </label>
+    </div>
+    <ul class="feature-list">
+      <li><strong>Direct Pathology Search:</strong> Adds a <em>Path</em> button on InstaHMS EMR pages to open patient results directly.</li>
+    </ul>
+    <div class="creds-grid">
+      <input type="text" id="pathUser" placeholder="User Name" disabled />
+      <input type="password" id="pathPass" placeholder="Password" disabled />
     </div>
   </div>
 
