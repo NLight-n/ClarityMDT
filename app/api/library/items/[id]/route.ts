@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserFromRequest } from "@/lib/auth/getCurrentUser";
 import { getMinioClient, getDefaultBucket } from "@/lib/minio";
+import { createAuditLog, AuditAction, getIpAddress } from "@/lib/audit/logger";
+import { canManageLibraryRole } from "@/lib/library/constants";
 import { z } from "zod";
 
 const updateItemSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(500).optional().nullable(),
   sectionId: z.string().uuid().optional(),
 });
 
@@ -54,6 +57,12 @@ export async function PATCH(
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can modify library items" },
+        { status: 403 }
+      );
+    }
 
     const { id } = await params;
     const body = await request.json();
@@ -69,6 +78,9 @@ export async function PATCH(
       where: { id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.description !== undefined
+          ? { description: parsed.data.description || null }
+          : {}),
         ...(parsed.data.sectionId !== undefined
           ? { sectionId: parsed.data.sectionId }
           : {}),
@@ -78,6 +90,19 @@ export async function PATCH(
         uploadedBy: { select: { id: true, name: true } },
         _count: { select: { caseLinks: true } },
       },
+    });
+
+    await createAuditLog({
+      action: AuditAction.LIBRARY_ITEM_UPDATE,
+      userId: user.id,
+      details: {
+        itemId: updated.id,
+        sectionId: updated.sectionId,
+        title: updated.title,
+        description: updated.description,
+        fileName: updated.fileName,
+      },
+      ipAddress: getIpAddress(request.headers),
     });
 
     return NextResponse.json(updated);
@@ -100,6 +125,12 @@ export async function DELETE(
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can modify library items" },
+        { status: 403 }
+      );
+    }
 
     const { id } = await params;
     const item = await prisma.libraryItem.findUnique({ where: { id } });
@@ -116,6 +147,20 @@ export async function DELETE(
     }
 
     await prisma.libraryItem.delete({ where: { id } });
+
+    await createAuditLog({
+      action: AuditAction.LIBRARY_ITEM_DELETE,
+      userId: user.id,
+      details: {
+        itemId: item.id,
+        sectionId: item.sectionId,
+        title: item.title,
+        fileName: item.fileName,
+        category: item.category,
+      },
+      ipAddress: getIpAddress(request.headers),
+    });
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting library item:", error);

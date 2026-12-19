@@ -566,6 +566,7 @@ model LibraryItem {
   sectionId    String
   section      LibrarySection    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   title        String
+  description  String?
   fileName     String
   fileType     String
   fileSize     Int // Size in bytes (max 10MB)

@@ -90,6 +90,10 @@ export function isVideoFile(fileName: string, fileType: string): boolean {
   );
 }
 
+export function canManageLibraryRole(role?: string | null): boolean {
+  return role === "Admin" || role === "Coordinator" || role === "Consultant";
+}
+
 export function formatLibraryFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";

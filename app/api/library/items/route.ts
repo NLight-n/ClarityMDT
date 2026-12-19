@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserFromRequest } from "@/lib/auth/getCurrentUser";
 import { uploadFile, generateLibraryStorageKey } from "@/lib/minio/upload";
+import { createAuditLog, AuditAction, getIpAddress } from "@/lib/audit/logger";
 import {
   LIBRARY_MAX_FILE_SIZE,
+  canManageLibraryRole,
   detectLibraryCategory,
   isLibraryFileAllowed,
 } from "@/lib/library/constants";
@@ -58,11 +60,18 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can upload library materials" },
+        { status: 403 }
+      );
+    }
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const sectionId = (formData.get("sectionId") as string | null)?.trim();
     const titleInput = (formData.get("title") as string | null)?.trim();
+    const descriptionInput = (formData.get("description") as string | null)?.trim();
 
     if (!file) {
       return NextResponse.json({ error: "File is required" }, { status: 400 });
@@ -113,6 +122,7 @@ export async function POST(request: NextRequest) {
       data: {
         sectionId,
         title,
+        description: descriptionInput || null,
         fileName: file.name,
         fileType: contentType,
         fileSize: file.size,
@@ -125,6 +135,22 @@ export async function POST(request: NextRequest) {
         uploadedBy: { select: { id: true, name: true } },
         _count: { select: { caseLinks: true } },
       },
+    });
+
+    await createAuditLog({
+      action: AuditAction.LIBRARY_ITEM_UPLOAD,
+      userId: user.id,
+      details: {
+        itemId: item.id,
+        sectionId: item.sectionId,
+        sectionName: section.name,
+        title: item.title,
+        fileName: item.fileName,
+        fileType: item.fileType,
+        fileSize: item.fileSize,
+        category: item.category,
+      },
+      ipAddress: getIpAddress(request.headers),
     });
 
     return NextResponse.json(item, { status: 201 });

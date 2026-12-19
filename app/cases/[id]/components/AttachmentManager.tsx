@@ -15,6 +15,7 @@ import { FileViewerModal, type ViewerAttachment } from "./FileViewerModal";
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { OpenInWeasisButton } from "./OpenInWeasisButton";
 import { LibraryPickerDialog, type LibraryItemOption } from "./LibraryPickerDialog";
+import { compressImageIfNeeded } from "@/lib/utils/compressImage";
 
 // File validation constants (matching API route)
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -267,15 +268,24 @@ export function AttachmentManager({
     const validFiles: File[] = [];
     const errors: string[] = [];
 
-    // Validate each file
-    Array.from(files).forEach((file) => {
+    // Compress images client-side first, then validate each file
+    for (const rawFile of Array.from(files)) {
+      const ext = "." + rawFile.name.split(".").pop()?.toLowerCase();
+      const isTypeAllowed =
+        ALLOWED_FILE_TYPES.includes(rawFile.type) || ALLOWED_EXTENSIONS.includes(ext);
+      if (!isTypeAllowed) {
+        const error = validateFile(rawFile);
+        if (error) errors.push(error);
+        continue;
+      }
+      const file = await compressImageIfNeeded(rawFile);
       const error = validateFile(file);
       if (error) {
         errors.push(error);
       } else {
         validFiles.push(file);
       }
-    });
+    }
 
     // Show errors if any
     if (errors.length > 0) {

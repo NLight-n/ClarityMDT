@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserFromRequest } from "@/lib/auth/getCurrentUser";
+import { createAuditLog, AuditAction, getIpAddress } from "@/lib/audit/logger";
+import { canManageLibraryRole } from "@/lib/library/constants";
 import { z } from "zod";
 
 const createSectionSchema = z.object({
@@ -45,6 +47,12 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can create library sections" },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const parsed = createSectionSchema.safeParse(body);
@@ -81,6 +89,17 @@ export async function POST(request: NextRequest) {
           select: { items: true },
         },
       },
+    });
+
+    await createAuditLog({
+      action: AuditAction.LIBRARY_SECTION_CREATE,
+      userId: user.id,
+      details: {
+        sectionId: section.id,
+        name: section.name,
+        description: section.description,
+      },
+      ipAddress: getIpAddress(request.headers),
     });
 
     return NextResponse.json(section, { status: 201 });

@@ -11,11 +11,14 @@ interface PdfCanvasViewerProps {
   fileName: string;
   onDownload: () => void;
   onPageCountChange?: (count: number) => void;
+  /** Called on a clean click/tap (not a drag/pan) inside the viewer */
+  onPaneClick?: () => void;
 }
 
 /**
  * Cross-platform PDF viewer rendered with PDF.js onto <canvas> elements.
  * Works reliably on Android Chromium large touch displays as well as desktop browsers.
+ * Supports default left-click/drag panning with grab/grabbing hand cursor.
  */
 export function PdfCanvasViewer({
   data,
@@ -23,6 +26,7 @@ export function PdfCanvasViewer({
   fileName,
   onDownload,
   onPageCountChange,
+  onPaneClick,
 }: PdfCanvasViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
@@ -30,6 +34,67 @@ export function PdfCanvasViewer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(800);
+
+  // Drag-to-pan state
+  const [isPanning, setIsPanning] = useState(false);
+  const panStartRef = useRef<{
+    x: number;
+    y: number;
+    scrollLeft: number;
+    scrollTop: number;
+    moved: boolean;
+  } | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const el = containerRef.current;
+    if (!el) return;
+    panStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+      moved: false,
+    };
+    setIsPanning(true);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = panStartRef.current;
+    const el = containerRef.current;
+    if (!start || !el) return;
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (!start.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+      start.moved = true;
+    }
+
+    el.scrollLeft = start.scrollLeft - dx;
+    el.scrollTop = start.scrollTop - dy;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = panStartRef.current;
+    const el = containerRef.current;
+    panStartRef.current = null;
+    setIsPanning(false);
+    if (el) {
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    if (start && !start.moved) {
+      onPaneClick?.();
+    }
+  };
 
   // Measure container width so pages fit nicely on any screen size
   useEffect(() => {
@@ -126,7 +191,13 @@ export function PdfCanvasViewer({
   return (
     <div
       ref={containerRef}
-      className="w-full h-full overflow-auto px-4 py-4 flex flex-col items-center gap-4"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      className={`w-full h-full overflow-auto px-4 py-4 flex flex-col items-center gap-4 select-none touch-none ${
+        isPanning ? "cursor-grabbing" : "cursor-grab"
+      }`}
       aria-label={`PDF viewer for ${fileName}`}
     >
       {Array.from({ length: pageCount }, (_, i) => i + 1).map((pageNumber) => (

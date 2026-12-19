@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserFromRequest } from "@/lib/auth/getCurrentUser";
 import { getMinioClient, getDefaultBucket } from "@/lib/minio";
+import { createAuditLog, AuditAction, getIpAddress } from "@/lib/audit/logger";
+import { canManageLibraryRole } from "@/lib/library/constants";
 import { z } from "zod";
 
 const updateSectionSchema = z.object({
@@ -18,6 +20,12 @@ export async function PATCH(
     const user = await getCurrentUserFromRequest(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can modify library sections" },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;
@@ -59,6 +67,17 @@ export async function PATCH(
       },
     });
 
+    await createAuditLog({
+      action: AuditAction.LIBRARY_SECTION_UPDATE,
+      userId: user.id,
+      details: {
+        sectionId: updated.id,
+        name: updated.name,
+        description: updated.description,
+      },
+      ipAddress: getIpAddress(request.headers),
+    });
+
     return NextResponse.json(updated);
   } catch (error) {
     console.error("Error updating library section:", error);
@@ -78,6 +97,12 @@ export async function DELETE(
     const user = await getCurrentUserFromRequest(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!canManageLibraryRole(user.role)) {
+      return NextResponse.json(
+        { error: "Only Consultants, Coordinators, and Admins can modify library sections" },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;
@@ -106,6 +131,18 @@ export async function DELETE(
     }
 
     await prisma.librarySection.delete({ where: { id } });
+
+    await createAuditLog({
+      action: AuditAction.LIBRARY_SECTION_DELETE,
+      userId: user.id,
+      details: {
+        sectionId: section.id,
+        name: section.name,
+        deletedItemsCount: section.items.length,
+      },
+      ipAddress: getIpAddress(request.headers),
+    });
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting library section:", error);

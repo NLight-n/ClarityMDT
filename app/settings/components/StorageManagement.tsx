@@ -26,6 +26,7 @@ import {
   ArchiveRestore,
   RefreshCw,
   Zap,
+  BookOpen,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { isCoordinator } from "@/lib/permissions/client";
@@ -53,6 +54,29 @@ interface DicomStorageItem {
   mrn: string | null;
   department: string;
   status: string;
+}
+
+interface LibraryStorageData {
+  totalSize: number;
+  totalItems: number;
+  totalSections: number;
+  byCategory: {
+    ARTICLES: { count: number; size: number };
+    IMAGES: { count: number; size: number };
+    OTHERS: { count: number; size: number };
+  };
+  sections: { id: string; name: string; count: number; size: number }[];
+  items: {
+    id: string;
+    title: string;
+    fileName: string;
+    fileSize: number;
+    category: "ARTICLES" | "IMAGES" | "OTHERS";
+    sectionName: string;
+    uploadedByName: string;
+    linkedCasesCount: number;
+    createdAt: string;
+  }[];
 }
 
 function formatBytes(bytes: number): string {
@@ -86,6 +110,12 @@ export function StorageManagement() {
   const { data: session } = useSession();
   const [loading, setLoading] = useState(true);
   const [storageItems, setStorageItems] = useState<DicomStorageItem[]>([]);
+  const [libraryStorage, setLibraryStorage] = useState<LibraryStorageData | null>(null);
+  const [deletingLibraryId, setDeletingLibraryId] = useState<string | null>(null);
+  const [libraryDeleteDialog, setLibraryDeleteDialog] = useState<{
+    open: boolean;
+    item: LibraryStorageData["items"][number] | null;
+  }>({ open: false, item: null });
   const [isCleaningOrphans, setIsCleaningOrphans] = useState(false);
   const [isCleaningMpr, setIsCleaningMpr] = useState(false);
   const [isOrphanDialogOpen, setIsOrphanDialogOpen] = useState(false);
@@ -126,15 +156,62 @@ export function StorageManagement() {
   const loadStorageData = async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/admin/dicom-storage");
-      if (response.ok) {
-        const data = await response.json();
+      const [dicomRes, libRes] = await Promise.all([
+        fetch("/api/admin/dicom-storage"),
+        fetch("/api/admin/library-storage"),
+      ]);
+      if (dicomRes.ok) {
+        const data = await dicomRes.json();
         setStorageItems(data);
+      }
+      if (libRes.ok) {
+        const libData = await libRes.json();
+        setLibraryStorage(libData);
       }
     } catch (error) {
       console.error("Error loading storage data:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteLibraryItem = async () => {
+    const item = libraryDeleteDialog.item;
+    if (!item) return;
+
+    setDeletingLibraryId(item.id);
+    try {
+      const res = await fetch(`/api/library/items/${item.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setMessageDialog({
+          open: true,
+          type: "success",
+          title: "Library File Deleted",
+          message: `Deleted "${item.title}" (${formatBytes(item.fileSize)}).`,
+        });
+        await loadStorageData();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessageDialog({
+          open: true,
+          type: "error",
+          title: "Delete Failed",
+          message: data.error || "Failed to delete library file.",
+        });
+      }
+    } catch (error) {
+      console.error("Error deleting library item:", error);
+      setMessageDialog({
+        open: true,
+        type: "error",
+        title: "Error",
+        message: "An error occurred while deleting the library file.",
+      });
+    } finally {
+      setDeletingLibraryId(null);
+      setLibraryDeleteDialog({ open: false, item: null });
     }
   };
 
@@ -526,6 +603,198 @@ export function StorageManagement() {
               disabled={isCleaningMpr}
             >
               Clean Expired MPR
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Library Storage Card */}
+      <Card className="mt-6">
+        <CardHeader>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5" />
+                Library Storage
+              </CardTitle>
+              <CardDescription>
+                Storage occupied by educational materials in the Library section.{" "}
+                <span className="font-semibold">
+                  Total: {formatBytes(libraryStorage?.totalSize || 0)}
+                </span>{" "}
+                across {libraryStorage?.totalItems || 0} file(s) in{" "}
+                {libraryStorage?.totalSections || 0} section(s).
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadStorageData}
+              disabled={loading}
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Category breakdown */}
+          {libraryStorage && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-lg border p-3 bg-muted/20">
+                <p className="text-xs font-medium text-muted-foreground">Articles (PDF)</p>
+                <p className="text-lg font-bold mt-1">
+                  {formatBytes(libraryStorage.byCategory.ARTICLES.size)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {libraryStorage.byCategory.ARTICLES.count} file(s)
+                </p>
+              </div>
+              <div className="rounded-lg border p-3 bg-muted/20">
+                <p className="text-xs font-medium text-muted-foreground">Images</p>
+                <p className="text-lg font-bold mt-1">
+                  {formatBytes(libraryStorage.byCategory.IMAGES.size)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {libraryStorage.byCategory.IMAGES.count} file(s)
+                </p>
+              </div>
+              <div className="rounded-lg border p-3 bg-muted/20">
+                <p className="text-xs font-medium text-muted-foreground">Others (Docs / Video)</p>
+                <p className="text-lg font-bold mt-1">
+                  {formatBytes(libraryStorage.byCategory.OTHERS.size)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {libraryStorage.byCategory.OTHERS.count} file(s)
+                </p>
+              </div>
+            </div>
+          )}
+
+          {!libraryStorage || libraryStorage.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              No Library files uploaded yet.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-md border overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Section</TableHead>
+                      <TableHead>Files</TableHead>
+                      <TableHead className="text-right">Storage Used</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {libraryStorage.sections.map((section) => (
+                      <TableRow key={section.id}>
+                        <TableCell className="font-medium">{section.name}</TableCell>
+                        <TableCell>{section.count}</TableCell>
+                        <TableCell className="text-right">
+                          {formatBytes(section.size)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="rounded-md border overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Title / File</TableHead>
+                      <TableHead>Section</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Linked Cases</TableHead>
+                      <TableHead>Size</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {libraryStorage.items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          <div className="font-medium">{item.title}</div>
+                          <div className="text-xs text-muted-foreground truncate max-w-xs">
+                            {item.fileName}
+                          </div>
+                        </TableCell>
+                        <TableCell>{item.sectionName}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">
+                            {item.category === "ARTICLES"
+                              ? "Article"
+                              : item.category === "IMAGES"
+                              ? "Image"
+                              : "Other"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{item.linkedCasesCount}</TableCell>
+                        <TableCell>{formatBytes(item.fileSize)}</TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-destructive hover:text-destructive"
+                            disabled={deletingLibraryId === item.id}
+                            onClick={() =>
+                              setLibraryDeleteDialog({ open: true, item })
+                            }
+                            title="Delete Library file"
+                          >
+                            {deletingLibraryId === item.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Library Item Delete Confirmation Dialog */}
+      <AlertDialog
+        open={libraryDeleteDialog.open}
+        onOpenChange={(open) =>
+          setLibraryDeleteDialog({ ...libraryDeleteDialog, open })
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Library File</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete{" "}
+              <strong>&quot;{libraryDeleteDialog.item?.title}&quot;</strong> (
+              {formatBytes(libraryDeleteDialog.item?.fileSize || 0)}) from{" "}
+              <strong>{libraryDeleteDialog.item?.sectionName}</strong>?
+              {libraryDeleteDialog.item &&
+                libraryDeleteDialog.item.linkedCasesCount > 0 && (
+                  <>
+                    <br />
+                    <br />
+                    This file is currently linked to{" "}
+                    <strong>{libraryDeleteDialog.item.linkedCasesCount}</strong>{" "}
+                    case(s). Those links will also be removed.
+                  </>
+                )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteLibraryItem}
+              className="bg-destructive text-destructive-foreground"
+            >
+              Delete File
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
