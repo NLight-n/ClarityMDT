@@ -154,7 +154,7 @@ function buildRemoveBat(domain: string): string {
   return lines.join("\r\n");
 }
 
-// GET /api/addons/network-script?type=create|remove
+// GET /api/addons/network-script?type=setup|remove
 export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUserFromRequest(request);
@@ -164,9 +164,10 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
-    if (type !== "create" && type !== "remove") {
+    const isSetup = type === "setup" || type === "create";
+    if (!isSetup && type !== "remove") {
       return NextResponse.json(
-        { error: "Invalid script type. Use ?type=create or ?type=remove." },
+        { error: "Invalid script type. Use ?type=setup or ?type=remove." },
         { status: 400 }
       );
     }
@@ -188,7 +189,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (type === "create" && (!lanIp || !IPV4_REGEX.test(lanIp))) {
+    if (isSetup && (!lanIp || !IPV4_REGEX.test(lanIp))) {
       return NextResponse.json(
         {
           error:
@@ -198,10 +199,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const content =
-      type === "create" ? buildCreateBat(domain, lanIp) : buildRemoveBat(domain);
-    const fileName =
-      type === "create" ? "Create-ClarityMDT.bat" : "Remove-ClarityMDT.bat";
+    const content = isSetup
+      ? buildCreateBat(domain, lanIp)
+      : buildRemoveBat(domain);
+    const fileName = isSetup
+      ? "setup-ClarityMDT.bat"
+      : "Remove-ClarityMDT.bat";
 
     return new NextResponse(content, {
       status: 200,

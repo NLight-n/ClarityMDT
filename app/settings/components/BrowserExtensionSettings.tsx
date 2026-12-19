@@ -198,11 +198,11 @@ export function BrowserExtensionSettings() {
               <>
                 <Button asChild>
                   <a
-                    href="/api/addons/network-script?type=create"
-                    download="Create-ClarityMDT.bat"
+                    href="/api/addons/network-script?type=setup"
+                    download="setup-ClarityMDT.bat"
                   >
                     <Download className="mr-2 h-4 w-4" />
-                    Download Create-ClarityMDT.bat
+                    Setup Internal Access (setup-ClarityMDT.bat)
                   </a>
                 </Button>
                 <Button variant="outline" asChild>
@@ -219,7 +219,7 @@ export function BrowserExtensionSettings() {
               <>
                 <Button disabled>
                   <Download className="mr-2 h-4 w-4" />
-                  Download Create-ClarityMDT.bat
+                  Setup Internal Access (setup-ClarityMDT.bat)
                 </Button>
                 <Button variant="outline" disabled>
                   <Trash2 className="mr-2 h-4 w-4" />
@@ -234,7 +234,7 @@ export function BrowserExtensionSettings() {
             <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
               <li>
                 Download{" "}
-                <code className="text-xs">Create-ClarityMDT.bat</code> and double-click it to run (it automatically requests Administrator privileges).
+                <code className="text-xs">setup-ClarityMDT.bat</code> and double-click it to run (it automatically requests Administrator privileges).
               </li>
               <li>
                 It updates the Windows hosts file and flushes the DNS cache.
