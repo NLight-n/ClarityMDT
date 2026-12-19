@@ -334,6 +334,16 @@ model HospitalSettings {
   @@map("hospital_settings")
 }
 
+model NetworkSettings {
+  id        String   @id @default("single") // Single record with fixed ID
+  domain    String? // Internal domain (e.g., claritymdt.snhrc.org)
+  lanIp     String? // Server LAN IP address (e.g., 192.168.11.143)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("network_settings")
+}
+
 model TelegramSettings {
   id        String   @id @default("single") // Single record with fixed ID
   enabled   Boolean  @default(false)

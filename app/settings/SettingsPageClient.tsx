@@ -17,6 +17,7 @@ import { NotificationSettings } from "./components/NotificationSettings";
 import { StorageManagement } from "./components/StorageManagement";
 import { About } from "./components/About";
 import { BrowserExtensionSettings } from "./components/BrowserExtensionSettings";
+import { NetworkConfigSettings } from "./components/NetworkConfigSettings";
 import { PrismaStudio } from "./components/PrismaStudio";
 import { isAdmin, isCoordinator } from "@/lib/permissions/client";
 
@@ -48,7 +49,7 @@ export function SettingsPageClient() {
 
   // Validate tab access and redirect if needed
   useEffect(() => {
-    const validTabs = ["profile", "notifications", "extension", "about"];
+    const validTabs = ["profile", "notifications", "addons", "extension", "about"];
     if (isUserAdmin) {
       validTabs.push("users", "admin", "audit", "backup", "storage");
     }
@@ -75,7 +76,7 @@ export function SettingsPageClient() {
         <TabsList className="inline-flex h-auto w-full lg:w-auto flex-nowrap justify-start overflow-x-auto scrollbar-hide gap-0.5 p-1">
           <TabsTrigger value="profile">User Profile</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="extension">HMS Extension</TabsTrigger>
+          <TabsTrigger value="addons">Add-ons</TabsTrigger>
           <TabsTrigger value="about">About</TabsTrigger>
           {(isUserAdmin || isUserCoordinator) && <TabsTrigger value="users">User Management</TabsTrigger>}
           {isUserCoordinator && <TabsTrigger value="departments">Department Management</TabsTrigger>}
@@ -91,6 +92,10 @@ export function SettingsPageClient() {
 
         <TabsContent value="notifications" className="mt-6">
           <NotificationSettings />
+        </TabsContent>
+
+        <TabsContent value="addons" className="mt-6">
+          <BrowserExtensionSettings />
         </TabsContent>
 
         <TabsContent value="extension" className="mt-6">
@@ -125,6 +130,7 @@ export function SettingsPageClient() {
                 <TabsTrigger value="telegram">Telegram Settings</TabsTrigger>
                 <TabsTrigger value="whatsapp">WhatsApp Settings</TabsTrigger>
                 <TabsTrigger value="email">Email Settings</TabsTrigger>
+                <TabsTrigger value="network">Network Config</TabsTrigger>
                 <TabsTrigger value="database">Database</TabsTrigger>
               </TabsList>
               
@@ -142,6 +148,10 @@ export function SettingsPageClient() {
               
               <TabsContent value="email" className="mt-6">
                 <EmailSettings />
+              </TabsContent>
+
+              <TabsContent value="network" className="mt-6">
+                <NetworkConfigSettings />
               </TabsContent>
 
               <TabsContent value="database" className="mt-6">
