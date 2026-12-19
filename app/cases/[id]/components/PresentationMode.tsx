@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { X, Moon, Sun, MonitorPlay, Download, Folder, List, Loader2, BookOpen } from "lucide-react";
 import { RichTextEditor } from "@/components/editors/RichTextEditor";
@@ -25,6 +26,11 @@ export function PresentationMode({ caseData, onClose }: PresentationModeProps) {
   const [meetingCases, setMeetingCases] = useState<any[]>([]);
   const [loadingCases, setLoadingCases] = useState(false);
   const [switchingCaseId, setSwitchingCaseId] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     setActiveCaseData(caseData);
@@ -187,7 +193,7 @@ export function PresentationMode({ caseData, onClose }: PresentationModeProps) {
       })),
   ];
 
-  return (
+  const presentationContent = (
     <div 
       ref={containerRef} 
       className={`fixed inset-0 z-50 overflow-y-auto w-full h-full pb-20 transition-colors duration-200 ${bgClass} ${isDark ? 'dark' : ''}`}
@@ -560,4 +566,7 @@ export function PresentationMode({ caseData, onClose }: PresentationModeProps) {
       )}
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(presentationContent, document.body);
 }

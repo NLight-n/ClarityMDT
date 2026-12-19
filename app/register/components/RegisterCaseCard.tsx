@@ -199,17 +199,14 @@ export function RegisterCaseCard({ caseData, className, meetingId }: RegisterCas
                     type="button"
                     onClick={handleOpenPresentation}
                     disabled={loadingPresentation}
-                    title="Present case"
+                    title="Present Case"
                     aria-label={`Present ${caseData.patientName}`}
-                    className="inline-flex items-center justify-center gap-1 h-5 px-1.5 rounded-md border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10px] font-semibold transition-colors disabled:opacity-50"
+                    className="inline-flex items-center justify-center h-5 w-5 rounded-md border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-50"
                   >
                     {loadingPresentation ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
-                      <>
-                        <MonitorPlay className="h-3 w-3" />
-                        <span>P</span>
-                      </>
+                      <MonitorPlay className="h-3 w-3" />
                     )}
                   </button>
                 </div>

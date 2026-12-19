@@ -274,6 +274,12 @@ export function FileViewerModal({
             <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
               {canZoom && (
                 <>
+                  {zoom !== 1 && (
+                    <div className="hidden sm:flex items-center gap-1 px-1.5 text-xs text-muted-foreground tabular-nums">
+                      {isImage && zoom > 1 && <Move className="h-3 w-3" />}
+                      <span>{Math.round(zoom * 100)}%</span>
+                    </div>
+                  )}
                   <Button
                     variant="outline"
                     size="icon"
@@ -301,12 +307,6 @@ export function FileViewerModal({
                   >
                     <ZoomIn className="h-4 w-4" />
                   </Button>
-                  {(zoom !== 1) && (
-                    <div className="hidden sm:flex items-center gap-1 px-1.5 text-xs text-muted-foreground">
-                      {isImage && zoom > 1 && <Move className="h-3 w-3" />}
-                      <span>{Math.round(zoom * 100)}%</span>
-                    </div>
-                  )}
                 </>
               )}
               <Button
