@@ -228,42 +228,49 @@ export function PresentationMode({ caseData, onClose }: PresentationModeProps) {
                     No cases found for this MDT.
                   </div>
                 ) : (
-                  <ol className="divide-y divide-border/50">
-                    {meetingCases.map((c: any, idx: number) => {
-                      const isActive = c.id === activeCaseData.id;
-                      const isLoadingThis = switchingCaseId === c.id;
-                      return (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectCase(c.id)}
-                            className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-colors ${
-                              isActive
-                                ? "bg-primary/10 text-primary font-semibold"
-                                : "hover:bg-black/5 dark:hover:bg-white/5"
-                            }`}
-                          >
-                            <span className="text-xs font-semibold opacity-70 w-5 flex-shrink-0">
-                              {idx + 1}.
-                            </span>
-                            <span className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-sm">
-                              <span className="font-semibold truncate">{c.patientName}</span>
-                              <span className={`text-xs ${isActive ? "text-primary/80" : textMutedClass}`}>
-                                {c.age}/{c.gender}
+                  <>
+                    {activeCaseData?.assignedMeeting?.date && (
+                      <div className="px-4 py-2.5 border-b border-border/60 font-bold text-sm sticky top-0 bg-inherit backdrop-blur-sm">
+                        {format(new Date(activeCaseData.assignedMeeting.date), "MMM d, yyyy")}
+                      </div>
+                    )}
+                    <ol className="divide-y divide-border/50">
+                      {meetingCases.map((c: any, idx: number) => {
+                        const isActive = c.id === activeCaseData.id;
+                        const isLoadingThis = switchingCaseId === c.id;
+                        return (
+                          <li key={c.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectCase(c.id)}
+                              className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-colors ${
+                                isActive
+                                  ? "bg-primary/10 text-primary font-semibold"
+                                  : "hover:bg-black/5 dark:hover:bg-white/5"
+                              }`}
+                            >
+                              <span className="text-xs font-semibold opacity-70 w-5 flex-shrink-0">
+                                {idx + 1}.
                               </span>
-                              <span className={`text-xs ${isActive ? "text-primary/80" : textMutedClass}`}>
-                                {c.mrn || "—"}
+                              <span className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-sm">
+                                <span className="font-semibold truncate">{c.patientName}</span>
+                                <span className={`text-xs ${isActive ? "text-primary/80" : textMutedClass}`}>
+                                  {c.age}/{c.gender}
+                                </span>
+                                <span className={`text-xs ${isActive ? "text-primary/80" : textMutedClass}`}>
+                                  {c.mrn || "—"}
+                                </span>
+                                <span className={`text-xs truncate ${isActive ? "text-primary/80" : textMutedClass}`}>
+                                  {c.presentingDepartment?.name || "—"}
+                                </span>
                               </span>
-                              <span className={`text-xs truncate ${isActive ? "text-primary/80" : textMutedClass}`}>
-                                {c.presentingDepartment?.name || "—"}
-                              </span>
-                            </span>
-                            {isLoadingThis && <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
+                              {isLoadingThis && <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </>
                 )}
               </div>
             )}

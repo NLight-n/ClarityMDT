@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/app/cases/components/StatusBadge";
 import { CaseStatus, Gender } from "@prisma/client";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { Loader2, MonitorPlay } from "lucide-react";
+import { PresentationMode } from "@/app/cases/[id]/components/PresentationMode";
 
 interface RegisterCaseCardProps {
   caseData: {
@@ -38,6 +41,29 @@ interface RegisterCaseCardProps {
 }
 
 export function RegisterCaseCard({ caseData, className, meetingId }: RegisterCaseCardProps) {
+  const [presentingCase, setPresentingCase] = useState<any | null>(null);
+  const [loadingPresentation, setLoadingPresentation] = useState(false);
+
+  const handleOpenPresentation = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (loadingPresentation) return;
+
+    setLoadingPresentation(true);
+    try {
+      const response = await fetch(`/api/cases/${encodeURIComponent(caseData.id)}`);
+      if (!response.ok) {
+        throw new Error("Failed to load case for presentation");
+      }
+      const fullCase = await response.json();
+      setPresentingCase(fullCase);
+    } catch (err) {
+      console.error("Error opening presentation mode:", err);
+    } finally {
+      setLoadingPresentation(false);
+    }
+  };
+
   // Extract text from clinicalDetails JSON (ProseMirror format)
   const extractTextFromJSON = (json: any): string => {
     if (!json) return "";
@@ -158,6 +184,7 @@ export function RegisterCaseCard({ caseData, className, meetingId }: RegisterCas
   const hasFollowUp = shouldShowFollowUp && caseData.followUp && caseData.followUp.trim().length > 0;
 
   return (
+    <>
     <Link href={caseUrl} className={cn("h-full flex", className)}>
       <Card className="hover:shadow-md transition-shadow cursor-pointer h-full w-full flex flex-col overflow-hidden">
         <CardContent className="p-3 flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -165,8 +192,27 @@ export function RegisterCaseCard({ caseData, className, meetingId }: RegisterCas
             {/* Patient Details */}
             <div className="space-y-1 flex-shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold text-base leading-tight">{caseData.patientName}</h3>
-                <StatusBadge status={caseData.status} className="text-xs flex-shrink-0" />
+                <h3 className="font-semibold text-base leading-tight truncate min-w-0">{caseData.patientName}</h3>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <StatusBadge status={caseData.status} className="text-xs flex-shrink-0" />
+                  <button
+                    type="button"
+                    onClick={handleOpenPresentation}
+                    disabled={loadingPresentation}
+                    title="Present case"
+                    aria-label={`Present ${caseData.patientName}`}
+                    className="inline-flex items-center justify-center gap-1 h-5 px-1.5 rounded-md border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10px] font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {loadingPresentation ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <>
+                        <MonitorPlay className="h-3 w-3" />
+                        <span>P</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="text-xs text-muted-foreground space-y-0">
                 {caseData.mrn && (
@@ -255,5 +301,12 @@ export function RegisterCaseCard({ caseData, className, meetingId }: RegisterCas
         </CardContent>
       </Card>
     </Link>
+    {presentingCase && (
+      <PresentationMode
+        caseData={presentingCase}
+        onClose={() => setPresentingCase(null)}
+      />
+    )}
+    </>
   );
 }
