@@ -32,7 +32,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <OfflineBanner />
       <div className="flex h-screen overflow-hidden">
         {/* Desktop Sidebar (Left Full-Height) */}
-        <aside className="hidden md:block w-64 flex-shrink-0">
+        <aside className="hidden md:block flex-shrink-0">
           <Sidebar userRole={userRole} />
         </aside>
 
