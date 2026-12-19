@@ -9,6 +9,7 @@ import {
   Calendar,
   Settings,
   ClipboardList,
+  BookOpen,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 
@@ -43,6 +44,11 @@ export const navigation = [
     name: "Meetings",
     href: "/meetings",
     icon: Calendar,
+  },
+  {
+    name: "Library",
+    href: "/library",
+    icon: BookOpen,
   },
   {
     name: "Settings",
@@ -125,7 +131,3 @@ export function Sidebar({ userRole, className }: SidebarProps) {
     </div>
   );
 }
-
-
-
-

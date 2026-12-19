@@ -77,6 +77,12 @@ enum MprJobStatus {
   FAILED
 }
 
+enum LibraryCategory {
+  ARTICLES
+  IMAGES
+  OTHERS
+}
+
 // ------------------------------------------------------
 // MODELS
 // ------------------------------------------------------
@@ -141,6 +147,8 @@ model User {
   pushSubscriptions    PushSubscription[]
   webauthnCredentials  WebAuthnCredential[]
   backups              Backup[]
+  librarySections      LibrarySection[] @relation("LibrarySectionCreator")
+  libraryItems         LibraryItem[]    @relation("LibraryItemUploader")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -229,6 +237,7 @@ model Case {
   followUp String?
 
   attachments         CaseAttachment[]
+  libraryLinks        CaseLibraryLink[]
   dicomFiles          DicomFile[]
   mprJobs             MprJob[]
   specialistsOpinions SpecialistsOpinion[]
@@ -536,5 +545,56 @@ model WebAuthnCredential {
 
   @@index([userId])
   @@map("webauthn_credentials")
+}
+
+model LibrarySection {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  createdById String
+  createdBy   User          @relation("LibrarySectionCreator", fields: [createdById], references: [id])
+  items       LibraryItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("library_sections")
+}
+
+model LibraryItem {
+  id           String            @id @default(uuid())
+  sectionId    String
+  section      LibrarySection    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  title        String
+  fileName     String
+  fileType     String
+  fileSize     Int // Size in bytes (max 10MB)
+  storageKey   String
+  category     LibraryCategory
+  uploadedById String
+  uploadedBy   User              @relation("LibraryItemUploader", fields: [uploadedById], references: [id])
+  caseLinks    CaseLibraryLink[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sectionId])
+  @@index([category])
+  @@map("library_items")
+}
+
+model CaseLibraryLink {
+  id            String      @id @default(uuid())
+  caseId        String
+  libraryItemId String
+  case          Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  libraryItem   LibraryItem @relation(fields: [libraryItemId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([caseId, libraryItemId])
+  @@index([caseId])
+  @@index([libraryItemId])
+  @@map("case_library_links")
 }
 

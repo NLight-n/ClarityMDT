@@ -5,15 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Upload, X, FileText, Image, Trash2, RotateCcw, Eye, Download, Folder } from "lucide-react";
-import { FileIcon, defaultStyles } from "react-file-icon";
+import { Upload, X, Trash2, RotateCcw, Eye, Download, BookOpen, Unlink } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { isCoordinator } from "@/lib/permissions/client";
 import { CaseStatus } from "@prisma/client";
 import { format } from "date-fns";
 import { useAlertContext } from "@/contexts/AlertContext";
-import { FileViewerModal } from "./FileViewerModal";
+import { FileViewerModal, type ViewerAttachment } from "./FileViewerModal";
+import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { OpenInWeasisButton } from "./OpenInWeasisButton";
+import { LibraryPickerDialog, type LibraryItemOption } from "./LibraryPickerDialog";
 
 // File validation constants (matching API route)
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -92,7 +93,9 @@ export function AttachmentManager({
   const [filesToDelete, setFilesToDelete] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [viewerModalOpen, setViewerModalOpen] = useState(false);
-  const [viewingAttachment, setViewingAttachment] = useState<Attachment | null>(null);
+  const [viewingItem, setViewingItem] = useState<ViewerAttachment | null>(null);
+  const [libraryLinks, setLibraryLinks] = useState<any[]>([]);
+  const [libraryPickerOpen, setLibraryPickerOpen] = useState(false);
   const [canEditPermission, setCanEditPermission] = useState(false);
   const userId = session?.user?.id;
   const userRole = session?.user?.role;
@@ -136,6 +139,63 @@ export function AttachmentManager({
 
     checkEditPermission();
   }, [caseId, isCreator, userId, userRole, userDepartmentId]);
+
+  // Load linked Library content for this case
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/cases/${caseId}/library-links`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!cancelled) {
+          setLibraryLinks(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch((err) => {
+        console.error("Error fetching linked library items:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [caseId]);
+
+  const handleLinkLibraryItem = async (item: LibraryItemOption) => {
+    try {
+      const res = await fetch(`/api/cases/${caseId}/library-links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ libraryItemId: item.id }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        await alert({
+          type: "error",
+          title: "Link Failed",
+          message: data.error || "Could not link library item.",
+        });
+        return;
+      }
+      const created = await res.json();
+      setLibraryLinks((prev) => {
+        if (prev.some((l) => l.libraryItemId === created.libraryItemId)) return prev;
+        return [created, ...prev];
+      });
+    } catch (err) {
+      console.error("Error linking library item:", err);
+    }
+  };
+
+  const handleUnlinkLibraryItem = async (libraryItemId: string) => {
+    try {
+      const res = await fetch(
+        `/api/cases/${caseId}/library-links?libraryItemId=${encodeURIComponent(libraryItemId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error("Failed to unlink");
+      setLibraryLinks((prev) => prev.filter((l) => l.libraryItemId !== libraryItemId));
+    } catch (err) {
+      console.error("Error unlinking library item:", err);
+    }
+  };
 
   // Check if editing is allowed based on status
   const canEditByStatus = 
@@ -298,32 +358,6 @@ export function AttachmentManager({
     return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   };
 
-  const getFileIcon = (fileName: string, fileType: string) => {
-    // Extract file extension
-    const extension = fileName.split('.').pop()?.toLowerCase() || '';
-    
-    // Handle image files with Image icon from lucide
-    if (fileType.startsWith("image/")) {
-      return <Image className="h-12 w-12 text-blue-500" aria-label="Image file" />;
-    }
-    
-    // Use react-file-icon for other file types
-    const fileIconProps = extension && defaultStyles[extension as keyof typeof defaultStyles]
-      ? { ...defaultStyles[extension as keyof typeof defaultStyles] }
-      : {};
-    
-    return (
-      <div className="w-12 h-12 flex items-center justify-center">
-        <FileIcon
-          extension={extension || undefined}
-          {...fileIconProps}
-          labelColor="#ffffff"
-          labelUppercase={false}
-        />
-      </div>
-    );
-  };
-
   const handleDownload = (attachment: Attachment) => {
     if (attachment.isDicomBundle) {
       window.open(`/api/dicom-download/${attachment.id}`, "_blank");
@@ -333,17 +367,63 @@ export function AttachmentManager({
   };
 
   const handleView = (attachment: Attachment) => {
-    setViewingAttachment(attachment);
+    setViewingItem({
+      id: attachment.id,
+      fileName: attachment.fileName,
+      fileType: attachment.fileType,
+    });
     setViewerModalOpen(true);
   };
+
+  const handleViewLibraryItem = (item: any) => {
+    setViewingItem({
+      id: `lib-${item.id}`,
+      fileName: item.title || item.fileName,
+      fileType: item.fileType,
+      streamUrl: `/api/library/stream/${item.id}`,
+      downloadUrl: `/api/library/stream/${item.id}?download=1`,
+    });
+    setViewerModalOpen(true);
+  };
+
+  const viewableAttachments: ViewerAttachment[] = [
+    ...attachments
+      .filter((a) => !a.isDicomBundle && !filesToDelete.includes(a.id))
+      .map((a) => ({
+        id: a.id,
+        fileName: a.fileName,
+        fileType: a.fileType,
+      })),
+    ...libraryLinks
+      .filter((l) => l.libraryItem)
+      .map((l) => ({
+        id: `lib-${l.libraryItem.id}`,
+        fileName: l.libraryItem.title || l.libraryItem.fileName,
+        fileType: l.libraryItem.fileType,
+        streamUrl: `/api/library/stream/${l.libraryItem.id}`,
+        downloadUrl: `/api/library/stream/${l.libraryItem.id}?download=1`,
+      })),
+  ];
 
 
   return (
     <>
     <TooltipProvider>
       <Card>
-        <CardHeader className="pt-3 pb-2">
+        <CardHeader className="pt-3 pb-2 flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle>Attachments</CardTitle>
+          {isEditing && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setLibraryPickerOpen(true)}
+              className="h-8 text-xs"
+            >
+              <BookOpen className="h-3.5 w-3.5 mr-1.5" />
+              Link from Library
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="pt-2 pb-3 space-y-4">
         {isEditing && (
@@ -394,17 +474,20 @@ export function AttachmentManager({
               {stagedFiles.map((file, index) => (
                 <div
                   key={`staged-${index}`}
-                  className="relative group border rounded-lg p-4 bg-blue-50 border-blue-200"
+                  className="relative group border rounded-lg p-2 bg-blue-50 border-blue-200"
                 >
                   <div className="flex flex-col items-center gap-2">
-                    <div className="flex items-center justify-center w-16 h-16">
-                      {getFileIcon(file.name, file.type)}
-                    </div>
-                    <div className="w-full text-center">
+                    <AttachmentThumbnail
+                      file={file}
+                      fileName={file.name}
+                      fileType={file.type}
+                      className="w-full aspect-[4/3]"
+                    />
+                    <div className="w-full text-center px-1">
                       <p className="text-xs font-medium truncate" title={file.name}>
                         {file.name}
                       </p>
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-[11px] text-muted-foreground">
                         {formatFileSize(file.size)}
                       </p>
                     </div>
@@ -417,9 +500,9 @@ export function AttachmentManager({
                         e.stopPropagation();
                         handleRemoveStagedFile(index);
                       }}
-                      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
+                      className="absolute top-2 right-2 bg-background/85 hover:bg-background opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 rounded-full shadow-sm"
                     >
-                      <X className="h-3 w-3 text-destructive" />
+                      <X className="h-3.5 w-3.5 text-destructive" />
                     </Button>
                   )}
                 </div>
@@ -429,7 +512,7 @@ export function AttachmentManager({
         )}
 
         {/* Existing attachments */}
-        {attachments.length === 0 && stagedFiles.length === 0 ? (
+        {attachments.length === 0 && stagedFiles.length === 0 && libraryLinks.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-4">
             No attachments yet
           </p>
@@ -443,109 +526,102 @@ export function AttachmentManager({
                   return (
               <div
                 key={attachment.id}
-                      className={`relative group border rounded-lg p-4 transition-colors ${
-                        isMarkedForDelete 
-                          ? "bg-red-50 border-red-200 opacity-60" 
-                          : "hover:bg-accent/50"
-                      }`}
+                onClick={() => {
+                  if (!isMarkedForDelete && !attachment.isDicomBundle) {
+                    handleView(attachment);
+                  }
+                }}
+                className={`relative group border rounded-lg p-2 transition-colors ${
+                  isMarkedForDelete
+                    ? "bg-red-50 border-red-200 opacity-60"
+                    : !attachment.isDicomBundle
+                    ? "hover:border-primary/50 hover:bg-accent/50 cursor-pointer"
+                    : "hover:bg-accent/50"
+                }`}
               >
-                      <div className="flex flex-col items-center gap-2">
-                        <div className="flex items-center justify-center w-16 h-16">
-                          {attachment.isDicomBundle ? (
-                            <Folder className="h-12 w-12 text-blue-600" />
-                          ) : (
-                            getFileIcon(attachment.fileName, attachment.fileType)
-                          )}
-                        </div>
-                        <div className="w-full text-center">
-                          <p className="text-xs font-medium truncate" title={attachment.fileName}>
-                            {attachment.isDicomBundle ? (attachment.fileName.replace("_manifest.json", "")) : attachment.fileName}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {formatFileSize(attachment.fileSize)}
+                <div className="flex flex-col items-center gap-2">
+                  <div className="relative w-full">
+                    <AttachmentThumbnail
+                      attachmentId={attachment.id}
+                      fileName={attachment.fileName}
+                      fileType={attachment.fileType}
+                      isDicomBundle={attachment.isDicomBundle}
+                      className="w-full aspect-[4/3]"
+                    />
+                    {!isMarkedForDelete && (
+                      <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="secondary"
+                              size="icon"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownload(attachment);
+                              }}
+                              className="h-7 w-7 rounded-full shadow-sm bg-background/90 hover:bg-background border border-border/60"
+                              aria-label={`Download ${attachment.fileName}`}
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Download</p>
+                          </TooltipContent>
+                        </Tooltip>
+                        {isEditing && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="secondary"
+                                size="icon"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDelete(attachment.id);
+                                }}
+                                className="h-7 w-7 rounded-full shadow-sm bg-background/90 hover:bg-background border border-border/60 text-destructive hover:text-destructive"
+                                aria-label={`Delete ${attachment.fileName}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Delete</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="w-full text-center px-1">
+                    <p className="text-xs font-medium truncate" title={attachment.fileName}>
+                      {attachment.isDicomBundle ? (attachment.fileName.replace("_manifest.json", "")) : attachment.fileName}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatFileSize(attachment.fileSize)}
                     </p>
                   </div>
-                  {!isMarkedForDelete && (
-                    <div className="flex items-center justify-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {!isMarkedForDelete && attachment.isDicomBundle && (
+                    <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            variant="ghost"
+                            variant="default"
                             size="icon"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleView(attachment);
+                              window.open(`/ohif-viewer/viewer?url=/api/dicom-manifest/${attachment.id}`, "_blank");
                             }}
-                            className="h-7 w-7"
+                            className="h-7 w-7 bg-blue-600 hover:bg-blue-700"
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>
-                          <p>View</p>
+                          <p>Open in OHIF Viewer</p>
                         </TooltipContent>
                       </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDownload(attachment);
-                            }}
-                            className="h-7 w-7"
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Download</p>
-                        </TooltipContent>
-                      </Tooltip>
-                      {attachment.isDicomBundle && (
-                        <>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="default"
-                                size="icon"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  window.open(`/ohif-viewer/viewer?url=/api/dicom-manifest/${attachment.id}`, "_blank");
-                                }}
-                                className="h-7 w-7 bg-blue-600 hover:bg-blue-700"
-                              >
-                                <Eye className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Open in OHIF Viewer</p>
-                            </TooltipContent>
-                          </Tooltip>
-                          <OpenInWeasisButton attachmentId={attachment.id} variant="icon" />
-                        </>
-                      )}
-                      {isEditing && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDelete(attachment.id);
-                              }}
-                              className="h-7 w-7 text-destructive hover:text-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Delete</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
+                      <OpenInWeasisButton attachmentId={attachment.id} variant="icon" />
                     </div>
                   )}
                 </div>
@@ -562,23 +638,117 @@ export function AttachmentManager({
                           <RotateCcw className="h-3 w-3 text-green-600" />
                   </Button>
                 )}
-                    </div>
+              </div>
                   );
                 })}
               </div>
           </div>
           )
         )}
+
+        {/* Linked Library Content */}
+        {libraryLinks.length > 0 && (
+          <div className="space-y-2 pt-2 border-t">
+            <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <BookOpen className="h-3.5 w-3.5" />
+              Linked Library Content
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {libraryLinks.map((link) => {
+                const item = link.libraryItem;
+                if (!item) return null;
+                return (
+                  <div
+                    key={link.id}
+                    onClick={() => handleViewLibraryItem(item)}
+                    className="relative group border rounded-lg p-2 transition-colors hover:border-primary/50 hover:bg-accent/50 cursor-pointer"
+                  >
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="relative w-full">
+                        <AttachmentThumbnail
+                          streamUrl={`/api/library/stream/${item.id}`}
+                          fileName={item.fileName}
+                          fileType={item.fileType}
+                          className="w-full aspect-[4/3]"
+                        />
+                        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="secondary"
+                                size="icon"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  window.open(`/api/library/stream/${item.id}?download=1`, "_blank");
+                                }}
+                                className="h-7 w-7 rounded-full shadow-sm bg-background/90 hover:bg-background border border-border/60"
+                                aria-label={`Download ${item.title}`}
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Download</p>
+                            </TooltipContent>
+                          </Tooltip>
+                          {isEditing && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="secondary"
+                                  size="icon"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleUnlinkLibraryItem(item.id);
+                                  }}
+                                  className="h-7 w-7 rounded-full shadow-sm bg-background/90 hover:bg-background border border-border/60 text-destructive hover:text-destructive"
+                                  aria-label={`Unlink ${item.title}`}
+                                >
+                                  <Unlink className="h-3.5 w-3.5" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>Unlink from case</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                      </div>
+                      <div className="w-full text-center px-1">
+                        <p className="text-xs font-medium truncate" title={item.title}>
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {item.section?.name || "Library"} &middot; {formatFileSize(item.fileSize)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
     </TooltipProvider>
-    {viewingAttachment && (
+    <LibraryPickerDialog
+      open={libraryPickerOpen}
+      onOpenChange={setLibraryPickerOpen}
+      linkedItemIds={libraryLinks.map((l) => l.libraryItemId)}
+      onLink={handleLinkLibraryItem}
+    />
+    {viewingItem && (
       <FileViewerModal
         open={viewerModalOpen}
         onOpenChange={setViewerModalOpen}
-        attachmentId={viewingAttachment.id}
-        fileName={viewingAttachment.fileName}
-        fileType={viewingAttachment.fileType}
+        attachmentId={viewingItem.id}
+        fileName={viewingItem.fileName}
+        fileType={viewingItem.fileType}
+        streamUrl={viewingItem.streamUrl}
+        downloadUrl={viewingItem.downloadUrl}
+        attachments={viewableAttachments}
+        onNavigate={(next: ViewerAttachment) => setViewingItem(next)}
       />
     )}
     </>

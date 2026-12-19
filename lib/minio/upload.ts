@@ -169,3 +169,15 @@ export function generateDicomStorageKey(
   return `cases/${caseId}/dicom/${timestamp}-${sanitizedFileName}`;
 }
 
+/**
+ * Generate a storage key for a library item
+ */
+export function generateLibraryStorageKey(
+  sectionId: string,
+  fileName: string
+): string {
+  const timestamp = Date.now();
+  const sanitizedFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
+  return `library/${sectionId}/${timestamp}-${sanitizedFileName}`;
+}
+

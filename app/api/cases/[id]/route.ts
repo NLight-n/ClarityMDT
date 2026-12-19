@@ -129,6 +129,29 @@ export async function GET(
             createdAt: "desc",
           },
         },
+        libraryLinks: {
+          include: {
+            libraryItem: {
+              include: {
+                section: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                uploadedBy: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
         dicomFiles: {
           select: {
             id: true,
