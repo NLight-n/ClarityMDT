@@ -76,6 +76,7 @@ export default function NewCasePage() {
   const [dicomProgress, setDicomProgress] = useState(0);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [mrnLookupState, setMrnLookupState] = useState<"idle" | "loading" | "success" | "error">("idle");
 
   useEffect(() => {
     if (status === "loading") return;
@@ -131,6 +132,108 @@ export default function NewCasePage() {
     window.addEventListener("message", handlePrefillMessage);
     return () => window.removeEventListener("message", handlePrefillMessage);
   }, []);
+
+  const applyHmsPatient = (payload: {
+    patientName?: string;
+    mrn?: string;
+    age?: string | number;
+    gender?: string;
+  }) => {
+    const rawGender = payload.gender?.trim().toLowerCase();
+    const parsedGender: Gender | "" =
+      rawGender === "m" || rawGender === "male"
+        ? Gender.Male
+        : rawGender === "f" || rawGender === "female"
+        ? Gender.Female
+        : rawGender === "o" || rawGender === "other"
+        ? Gender.Other
+        : "";
+    const parsedAge =
+      payload.age !== undefined && payload.age !== null
+        ? String(payload.age).replace(/[^\d]/g, "")
+        : "";
+
+    setFormData((prev) => ({
+      ...prev,
+      ...(payload.patientName?.trim() ? { patientName: payload.patientName.trim() } : {}),
+      ...(payload.mrn?.trim() ? { mrn: payload.mrn.trim() } : {}),
+      ...(parsedAge ? { age: parsedAge } : {}),
+      ...(parsedGender ? { gender: parsedGender } : {}),
+    }));
+  };
+
+  const lookupViaExtension = (mrn: string): Promise<any | null> => {
+    return new Promise((resolve) => {
+      const requestId = `clarity-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      let settled = false;
+
+      const finish = (result: any | null) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener("message", handleResult);
+        clearTimeout(timer);
+        resolve(result);
+      };
+
+      const handleResult = (event: MessageEvent) => {
+        if (event.source !== window || event.origin !== window.location.origin) return;
+        if (
+          event.data?.type === "CLARITY_HMS_LOOKUP_RESULT" &&
+          event.data?.requestId === requestId
+        ) {
+          finish(event.data.ok && event.data.payload ? event.data.payload : null);
+        }
+      };
+
+      const timer = setTimeout(() => finish(null), 3500);
+      window.addEventListener("message", handleResult);
+      window.postMessage(
+        { type: "CLARITY_HMS_LOOKUP_REQUEST", requestId, mrn },
+        window.location.origin
+      );
+    });
+  };
+
+  const handleMrnBlur = async () => {
+    const mrn = formData.mrn.trim();
+    if (!mrn) {
+      setMrnLookupState("idle");
+      return;
+    }
+
+    setMrnLookupState("loading");
+
+    // 1. Try server-side sidecar first
+    try {
+      const res = await fetch(`/api/hms/patient?mrn=${encodeURIComponent(mrn)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.patient) {
+          applyHmsPatient(data.patient);
+          setMrnLookupState("success");
+          return;
+        }
+        // If sidecar is enabled and explicitly returned NOT_FOUND, still check extension only if disabled/unreachable
+        if (data.enabled && data.error === "NOT_FOUND") {
+          setMrnLookupState("error");
+          return;
+        }
+      }
+    } catch {
+      // Fall through to extension fallback
+    }
+
+    // 2. Fallback to browser extension (if installed & logged into InstaHMS)
+    const extPatient = await lookupViaExtension(mrn);
+    if (extPatient) {
+      applyHmsPatient(extPatient);
+      setMrnLookupState("success");
+      return;
+    }
+
+    // 3. Fail gracefully — subtle red border cue so user can type manually
+    setMrnLookupState("error");
+  };
 
   const loadDepartments = async () => {
     try {
@@ -414,16 +517,27 @@ export default function NewCasePage() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="mrn">MRN (Medical Record Number)</Label>
-                <div id="mrn-input-row" className="flex items-center gap-2">
+                <div id="mrn-input-row" className="relative flex items-center gap-2">
                   <Input
                     id="mrn"
-                    className="flex-1 min-w-0"
+                    className={`flex-1 min-w-0 transition-colors ${
+                      mrnLookupState === "success"
+                        ? "border-green-500 ring-1 ring-green-500/40 focus-visible:ring-green-500"
+                        : mrnLookupState === "error"
+                        ? "border-red-500 ring-1 ring-red-500/40 focus-visible:ring-red-500"
+                        : ""
+                    }`}
                     value={formData.mrn}
-                    onChange={(e) =>
-                      setFormData({ ...formData, mrn: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setFormData({ ...formData, mrn: e.target.value });
+                      if (mrnLookupState !== "idle") setMrnLookupState("idle");
+                    }}
+                    onBlur={handleMrnBlur}
                     disabled={submitting}
                   />
+                  {mrnLookupState === "loading" && (
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground absolute right-3" />
+                  )}
                 </div>
               </div>
 

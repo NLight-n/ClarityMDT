@@ -5,20 +5,80 @@ const extApi = globalThis.browser ?? globalThis.chrome;
 const INSTAHMS_EMR_URL =
   "http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list&mr_no=";
 
-const BASE_ORIGIN = "https://192.168.11.143";
+const DOMAIN_ORIGIN = "https://claritymdt.snhrc.org";
+const LAN_IP_ORIGIN = "https://192.168.11.143";
+const BASE_ORIGIN = DOMAIN_ORIGIN;
+const CLARITY_ORIGINS = [DOMAIN_ORIGIN, LAN_IP_ORIGIN];
 const PACS_LOGIN_URL = "http://192.168.10.222/PACSLogin";
 const PATHOLOGY_HOME_URL = "http://192.168.10.250/pws/home.aspx";
 const REMOTE_MANIFEST_URL =
   "https://raw.githubusercontent.com/NLight-n/ClarityMDT/main/clarity-hms-bridge/manifest.json";
-const CLARITY_FIREFOX_INSTALL_URL = `${BASE_ORIGIN}/api/extensions/firefox`;
-const IRLOG_FIREFOX_INSTALL_URL = `${BASE_ORIGIN}/irlog/api/extensions/firefox`;
+const CLARITY_FIREFOX_INSTALL_URL = `${DOMAIN_ORIGIN}/api/extensions/firefox`;
+const IRLOG_FIREFOX_INSTALL_URL = `${DOMAIN_ORIGIN}/irlog/api/extensions/firefox`;
 const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
+let lastSeenClarityOrigin = "";
+
+async function resolveClarityOrigin() {
+  // 1. Reuse origin from any currently open ClarityMDT / IRLog tab
+  try {
+    const tabs = await extApi.tabs.query({
+      url: ["https://claritymdt.snhrc.org/*", "https://192.168.11.143/*"],
+    });
+    if (tabs && tabs.length > 0) {
+      for (const tab of tabs) {
+        if (!tab.url) continue;
+        try {
+          const origin = new URL(tab.url).origin;
+          if (CLARITY_ORIGINS.includes(origin)) {
+            lastSeenClarityOrigin = origin;
+            return origin;
+          }
+        } catch (_err) {
+          // ignore malformed URL
+        }
+      }
+    }
+  } catch (_err) {
+    // ignore
+  }
+
+  // 2. Use last remembered origin if available
+  if (lastSeenClarityOrigin && CLARITY_ORIGINS.includes(lastSeenClarityOrigin)) {
+    return lastSeenClarityOrigin;
+  }
+  try {
+    const stored = await extApi.storage.local.get({ lastClarityOrigin: "" });
+    if (stored.lastClarityOrigin && CLARITY_ORIGINS.includes(stored.lastClarityOrigin)) {
+      lastSeenClarityOrigin = stored.lastClarityOrigin;
+      return stored.lastClarityOrigin;
+    }
+  } catch (_err) {
+    // ignore
+  }
+
+  // 3. Probe domain first (works when Windows hosts file is configured); fallback to LAN IP
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    await fetch(`${DOMAIN_ORIGIN}/api/auth/csrf`, {
+      method: "GET",
+      mode: "no-cors",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    return DOMAIN_ORIGIN;
+  } catch (_err) {
+    return LAN_IP_ORIGIN;
+  }
+}
+
 async function getFirefoxInstallUrl() {
+  const origin = await resolveClarityOrigin();
   const prefs = await getTargetPrefs();
-  if (prefs.enableClarity) return CLARITY_FIREFOX_INSTALL_URL;
-  if (prefs.enableIrlog) return IRLOG_FIREFOX_INSTALL_URL;
-  return CLARITY_FIREFOX_INSTALL_URL;
+  if (prefs.enableClarity) return `${origin}/api/extensions/firefox`;
+  if (prefs.enableIrlog) return `${origin}/irlog/api/extensions/firefox`;
+  return `${origin}/api/extensions/firefox`;
 }
 const TARGET_URLS = {
   clarity: `${BASE_ORIGIN}/cases/new?fromHms=1`,
@@ -130,7 +190,12 @@ async function syncActionPopup() {
 }
 
 async function openTargetWithPrefill(target, payload) {
-  const targetUrl = TARGET_URLS[target] || TARGET_URLS.clarity;
+  const origin = await resolveClarityOrigin();
+  const targetPath =
+    target === "irlog"
+      ? "/irlog/worklist/?fromHms=1"
+      : "/cases/new?fromHms=1";
+  const targetUrl = `${origin}${targetPath}`;
   armAutoLogin(target === "irlog" ? "irlog" : "clarity");
   inMemoryPrefill = payload;
   try {
@@ -140,6 +205,44 @@ async function openTargetWithPrefill(target, payload) {
   } catch (_err) {
     // inMemoryPrefill remains available as fallback
   }
+
+  // Reuse an existing tab for the target app (preferring pinned tabs) instead of opening a duplicate
+  try {
+    const queryUrls =
+      target === "irlog"
+        ? [
+            "https://claritymdt.snhrc.org/irlog/*",
+            "https://192.168.11.143/irlog/*",
+          ]
+        : [
+            "https://claritymdt.snhrc.org/*",
+            "https://192.168.11.143/*",
+          ];
+    const tabs = await extApi.tabs.query({ url: queryUrls });
+    const matching = (tabs || []).filter((t) => {
+      if (!t.id || !t.url) return false;
+      try {
+        const path = new URL(t.url).pathname;
+        return target === "irlog"
+          ? path.startsWith("/irlog")
+          : !path.startsWith("/irlog");
+      } catch (_err) {
+        return false;
+      }
+    });
+    // Prefer pinned tab first
+    const reuseTab = matching.find((t) => t.pinned) || matching[0];
+    if (reuseTab && reuseTab.id) {
+      await extApi.tabs.update(reuseTab.id, { url: targetUrl, active: true });
+      if (reuseTab.windowId && extApi.windows && extApi.windows.update) {
+        extApi.windows.update(reuseTab.windowId, { focused: true }).catch(() => {});
+      }
+      return;
+    }
+  } catch (_err) {
+    // Fall through to creating a new tab
+  }
+
   await extApi.tabs.create({ url: targetUrl });
 }
 
@@ -148,13 +251,23 @@ async function openPacsWithMrn(mrn, suid) {
   const cleanSuid = String(suid || "").trim();
   if (!cleanMrn) return false;
 
+  let existingLoginTab = null;
+
   // If a PACS tab (other than PACSLogin) is already open, focus it and trigger search directly
   try {
     const pacsTabs = await extApi.tabs.query({
       url: "http://192.168.10.222/*",
     });
-    for (const pacsTab of pacsTabs) {
-      if (!pacsTab.id || /PACSLogin/i.test(pacsTab.url || "")) continue;
+    // Sort pinned tabs first so we prefer reusing pinned PACS tabs
+    const orderedPacsTabs = (pacsTabs || []).slice().sort((a, b) => {
+      return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+    });
+    for (const pacsTab of orderedPacsTabs) {
+      if (!pacsTab.id) continue;
+      if (/PACSLogin/i.test(pacsTab.url || "")) {
+        if (!existingLoginTab) existingLoginTab = pacsTab;
+        continue;
+      }
       try {
         const res = await extApi.tabs.sendMessage(pacsTab.id, {
           type: "RUN_PACS_SEARCH",
@@ -163,6 +276,9 @@ async function openPacsWithMrn(mrn, suid) {
         });
         if (res && res.ok) {
           await extApi.tabs.update(pacsTab.id, { active: true });
+          if (pacsTab.windowId && extApi.windows && extApi.windows.update) {
+            extApi.windows.update(pacsTab.windowId, { focused: true }).catch(() => {});
+          }
           return true;
         }
       } catch (_err) {
@@ -180,6 +296,9 @@ async function openPacsWithMrn(mrn, suid) {
             });
             if (retryRes && retryRes.ok) {
               await extApi.tabs.update(pacsTab.id, { active: true });
+              if (pacsTab.windowId && extApi.windows && extApi.windows.update) {
+                extApi.windows.update(pacsTab.windowId, { focused: true }).catch(() => {});
+              }
               return true;
             }
           }
@@ -211,6 +330,15 @@ async function openPacsWithMrn(mrn, suid) {
     }
   } catch (_err) {
     // inMemoryPacsRequest remains available as fallback
+  }
+
+  // Reuse existing (preferring pinned) PACSLogin tab instead of creating a new tab
+  if (existingLoginTab && existingLoginTab.id) {
+    await extApi.tabs.update(existingLoginTab.id, { url: PACS_LOGIN_URL, active: true });
+    if (existingLoginTab.windowId && extApi.windows && extApi.windows.update) {
+      extApi.windows.update(existingLoginTab.windowId, { focused: true }).catch(() => {});
+    }
+    return true;
   }
 
   await extApi.tabs.create({ url: PACS_LOGIN_URL });

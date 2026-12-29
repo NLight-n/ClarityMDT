@@ -122,6 +122,58 @@
     return { ok: true, patient };
   }
 
+  // Remember the active ClarityMDT/IRLog origin (domain or LAN IP) for Send-to-App shortcuts
+  try {
+    if (
+      window.location.origin === "https://claritymdt.snhrc.org" ||
+      window.location.origin === "https://192.168.11.143"
+    ) {
+      extApi.storage.local
+        .set({ lastClarityOrigin: window.location.origin })
+        .catch(() => {});
+    }
+  } catch (_err) {
+    // ignore
+  }
+
+  // Listen for on-blur HMS lookup requests from ClarityMDT (/cases/new)
+  if (window.location.pathname.startsWith("/cases/new")) {
+    window.addEventListener("message", async (event) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (!event.data) return;
+
+      if (event.data.type === "CLARITY_HMS_LOOKUP_REQUEST") {
+        const { requestId, mrn } = event.data;
+        try {
+          const result = await lookupPatientFromHms(mrn);
+          window.postMessage(
+            {
+              type: "CLARITY_HMS_LOOKUP_RESULT",
+              requestId,
+              ok: result.ok,
+              payload: result.ok
+                ? formatPayloadForTarget(result.patient, "clarity")
+                : null,
+              error: result.ok ? null : result.error,
+            },
+            window.location.origin
+          );
+        } catch (_err) {
+          window.postMessage(
+            {
+              type: "CLARITY_HMS_LOOKUP_RESULT",
+              requestId,
+              ok: false,
+              payload: null,
+              error: "EXTENSION_ERROR",
+            },
+            window.location.origin
+          );
+        }
+      }
+    });
+  }
+
   // Listen for on-blur HMS lookup requests from IRLog forms
   if (window.location.pathname.startsWith("/irlog")) {
     window.addEventListener("message", async (event) => {
@@ -180,79 +232,13 @@
     const ctx = getTargetContext();
     if (!ctx || ctx.targetApp !== "clarity") return;
 
-    const { mrnInput, mrnRow } = ctx;
+    const { mrnInput } = ctx;
     if (!mrnInput || mrnInput.dataset.hmsBridgeAttached === "true") return;
 
     mrnInput.dataset.hmsBridgeAttached = "true";
 
-    // Always replay Push prefill even if Fetch from HMS button is toggled off
-    if (!buttonToggles.clarityFetch) {
-      consumePendingPushPrefill("clarity");
-      return;
-    }
-
-    const btn = document.createElement("button");
-    btn.id = "clarity-fetch-hms-btn";
-    btn.type = "button";
-    btn.textContent = "Fetch from HMS";
-    btn.style.cssText =
-      "background:#0f766e;color:#ffffff;border:none;border-radius:6px;padding:0 12px;height:36px;cursor:pointer;font-size:12px;font-weight:500;white-space:nowrap;flex-shrink:0;";
-
-    const status = document.createElement("div");
-    status.style.cssText = "font-size:12px;color:#64748b;margin-top:4px;";
-
-    btn.addEventListener("click", async () => {
-      const rawMrn = mrnInput.value.trim();
-      if (!rawMrn) {
-        status.textContent = "Enter an MRN first.";
-        status.style.color = "#b91c1c";
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = "Fetching...";
-      status.textContent = "";
-
-      try {
-        const result = await lookupPatientFromHms(rawMrn);
-
-        if (!result.ok) {
-          if (result.error === "NOT_LOGGED_IN") {
-            status.textContent = "Please sign into InstaHMS in another tab first.";
-          } else if (result.error === "NOT_FOUND") {
-            status.textContent = "No patient found for this MRN in InstaHMS.";
-          } else {
-            const detail = result.detail ? `: ${result.detail}` : "";
-            status.textContent = `HMS lookup failed (${result.error}${detail}).`;
-          }
-          status.style.color = "#b91c1c";
-          return;
-        }
-
-        const patient = result.patient;
-        postPrefillToPage(patient, "clarity");
-        status.textContent = patient.ageNote
-          ? `Loaded (${patient.ageNote})`
-          : "Patient details loaded from HMS.";
-        status.style.color = "#0f766e";
-      } catch (_err) {
-        status.textContent = "Extension communication error.";
-        status.style.color = "#b91c1c";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Fetch from HMS";
-      }
-    });
-
-    if (mrnRow) {
-      mrnRow.appendChild(btn);
-      mrnRow.insertAdjacentElement("afterend", status);
-    } else {
-      mrnInput.insertAdjacentElement("afterend", btn);
-      btn.insertAdjacentElement("afterend", status);
-    }
-
-    // Once #mrn is mounted, the React listener is also mounted — safe to replay Push payload
+    // No injected "Fetch from HMS" button — ClarityMDT handles on-blur lookup natively
+    // (trying the server sidecar first, then falling back to CLARITY_HMS_LOOKUP_REQUEST).
     consumePendingPushPrefill("clarity");
   }
 

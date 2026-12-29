@@ -35,13 +35,13 @@
       return "instahms";
     }
     if (
-      (host === "192.168.11.143" || host.startsWith("localhost")) &&
+      (host === "claritymdt.snhrc.org" || host === "192.168.11.143" || host.startsWith("localhost")) &&
       /^\/irlog\/login/i.test(pathname)
     ) {
       return "irlog";
     }
     if (
-      (host === "192.168.11.143" || host.startsWith("localhost")) &&
+      (host === "claritymdt.snhrc.org" || host === "192.168.11.143" || host.startsWith("localhost")) &&
       /^\/login/i.test(pathname)
     ) {
       return "clarity";

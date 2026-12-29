@@ -18,6 +18,7 @@ import { StorageManagement } from "./components/StorageManagement";
 import { About } from "./components/About";
 import { BrowserExtensionSettings } from "./components/BrowserExtensionSettings";
 import { NetworkConfigSettings } from "./components/NetworkConfigSettings";
+import { HmsBridgeSettings } from "./components/HmsBridgeSettings";
 import { PrismaStudio } from "./components/PrismaStudio";
 import { isAdmin, isCoordinator } from "@/lib/permissions/client";
 
@@ -131,6 +132,7 @@ export function SettingsPageClient() {
                 <TabsTrigger value="whatsapp">WhatsApp Settings</TabsTrigger>
                 <TabsTrigger value="email">Email Settings</TabsTrigger>
                 <TabsTrigger value="network">Network Config</TabsTrigger>
+                <TabsTrigger value="hms">HMS Bridge</TabsTrigger>
                 <TabsTrigger value="database">Database</TabsTrigger>
               </TabsList>
               
@@ -152,6 +154,10 @@ export function SettingsPageClient() {
 
               <TabsContent value="network" className="mt-6">
                 <NetworkConfigSettings />
+              </TabsContent>
+
+              <TabsContent value="hms" className="mt-6">
+                <HmsBridgeSettings />
               </TabsContent>
 
               <TabsContent value="database" className="mt-6">

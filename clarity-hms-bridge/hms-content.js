@@ -545,19 +545,63 @@
       bar.appendChild(btn);
     }
 
+    const normalizeSnMrn = (rawMrn) => {
+      const clean = String(rawMrn || "").trim();
+      if (!clean) return "";
+      if (/^\d{1,8}$/.test(clean)) {
+        return `SN${clean.padStart(8, "0")}`;
+      }
+      if (/^sn\d{1,8}$/i.test(clean)) {
+        return `SN${clean.slice(2).padStart(8, "0")}`;
+      }
+      return clean;
+    };
+
+    const emrMrnInput = document.createElement("input");
+    emrMrnInput.id = "hms-quick-emr-mrn";
+    emrMrnInput.type = "text";
+    emrMrnInput.maxLength = 10;
+    emrMrnInput.placeholder = "MRN";
+    emrMrnInput.title = "Enter MRN (up to 10 chars) and click EMR Search to open directly";
+    emrMrnInput.style.cssText =
+      "width:92px;padding:1px 6px;border:1px solid #94a3b8;border-radius:3px;font-size:11px;line-height:1.4;margin-left:4px;vertical-align:middle;";
+
+    const openQuickEmrSearch = () => {
+      const sanitized = normalizeSnMrn(emrMrnInput.value);
+      if (sanitized) {
+        window.open(
+          `http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list&mr_no=${encodeURIComponent(
+            sanitized
+          )}`,
+          "_blank"
+        );
+      } else {
+        window.open(
+          "http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list",
+          "_blank"
+        );
+      }
+    };
+
+    emrMrnInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        openQuickEmrSearch();
+      }
+    });
+    bar.appendChild(emrMrnInput);
+
     const emrSearchBtn = document.createElement("button");
     emrSearchBtn.type = "button";
     emrSearchBtn.textContent = "EMR Search";
-    emrSearchBtn.title = "Open EMR Search in new tab";
+    emrSearchBtn.title = "Open Patient EMR (or EMR Search) in new tab";
     emrSearchBtn.style.cssText =
-      "background:#1e40af;color:#ffffff;border:none;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;margin-left:4px;";
+      "background:#1e40af;color:#ffffff;border:none;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;line-height:1.4;";
     emrSearchBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      window.open(
-        "http://192.168.10.12/instahms/emr/EMRMainDisplay.do?_method=list",
-        "_blank"
-      );
+      openQuickEmrSearch();
     });
     bar.appendChild(emrSearchBtn);
 

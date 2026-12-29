@@ -1,0 +1,13 @@
+{
+  "name": "instahms-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional standalone sidecar service for InstaHMS patient identifier lookup (shared by ClarityMDT and IRLog).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}

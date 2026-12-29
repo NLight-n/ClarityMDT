@@ -344,6 +344,21 @@ model NetworkSettings {
   @@map("network_settings")
 }
 
+model HmsBridgeSettings {
+  id          String   @id @default("single") // Single record with fixed ID
+  enabled     Boolean  @default(false)
+  bridgeUrl   String? // Internal sidecar URL (e.g., http://instahms-bridge:4100)
+  bridgeToken String? // Encrypted shared bearer token
+  hmsBaseUrl  String? // InstaHMS base URL (e.g., http://192.168.10.12)
+  hmsUsername String? // Read-only service account username
+  hmsPassword String? // Encrypted read-only service account password
+  hmsHospital String? // Optional hospital code/name
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("hms_bridge_settings")
+}
+
 model TelegramSettings {
   id        String   @id @default("single") // Single record with fixed ID
   enabled   Boolean  @default(false)
