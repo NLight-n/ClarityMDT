@@ -5,11 +5,14 @@ services:
     restart: unless-stopped
     networks:
       - clarity_shared
+      - irlog_shared
     # Do NOT expose port 4100 publicly or reverse-proxy it via nginx.
     # Only ClarityMDT and IRLog backends call http://instahms-bridge:4100 internally.
 
 networks:
   clarity_shared:
     external: true
-    # Set this to the actual Docker network name shared by clarity-nginx, ClarityMDT, and IRLog
-    name: ${CLARITY_DOCKER_NETWORK:-mdtapp_default}
+    name: ${CLARITY_DOCKER_NETWORK:-clarityapp_network}
+  irlog_shared:
+    external: true
+    name: ${IRLOG_DOCKER_NETWORK:-irlog_irad-network}
